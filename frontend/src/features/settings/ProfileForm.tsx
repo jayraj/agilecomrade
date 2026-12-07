@@ -182,10 +182,10 @@ export default function ProfileForm({
           <strong>Test Connection</strong> checks your Jira and LLM settings without saving any data.
         </p>
         <p>
-          <strong>Save</strong> securely saves the profile. Your Jira token and LLM API key are encrypted. A browser access token is created and used to keep your requests secure.
+          <strong>Save</strong> securely saves the profile. Your Jira API token and LLM API key are encrypted at rest on the server. An access token is created and saved in this browser; the server stores only its SHA-256 hash.
         </p>
         <p>
-          See the{' '}
+          AI analysis runs only when you explicitly click it (never automatic). See the{' '}
           <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy Policy</a> to learn how
           your data is stored, used, and shared with the LLM during AI features.
         </p>

@@ -44,8 +44,7 @@ export default function Settings({ onSelectProfile }: SettingsProps) {
       </Link>
       <h2 className="settings-title">Settings</h2>
       <p className="settings-intro">
-        Configure your Jira Cloud workspace and LLM provider. Your profile is stored encrypted in Supabase; the access
-        token is kept only in this browser and validated as a hash by the backend.
+        Configure your Jira Cloud workspace and LLM provider. Profile data is stored in Supabase; Jira API token and LLM API key are encrypted at rest. Your access token stays only in this browser; the server stores only its SHA-256 hash.
       </p>
 
       <p className="token-note settings-guide-link">
