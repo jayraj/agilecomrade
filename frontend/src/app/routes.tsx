@@ -2,6 +2,7 @@ import { Link, Route, Routes, useParams } from 'react-router-dom'
 import DashboardHome from '../features/dashboard/DashboardHome'
 import SprintDetailPanel from '../features/sprint-detail/SprintDetailPanel'
 import Settings from '../features/settings/Settings'
+import DsmBriefPage from '../features/dsm/DsmBriefPage'
 import NotFound from '../components/NotFound'
 import type { DetailSelection } from '../features/sprint-detail/DetailSidebar'
 
@@ -62,6 +63,7 @@ export default function AppRoutes({
       />
       <Route path="/sprint/:sprintKey" element={<ActiveSprintRoute />} />
       <Route path="/future/:projectKey" element={<FutureSprintRoute />} />
+      <Route path="/dsm" element={<DsmBriefPage />} />
       <Route
         path="/settings"
         element={<Settings onSelectProfile={onSelectProfile} />}

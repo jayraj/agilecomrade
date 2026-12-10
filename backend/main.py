@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 # Back-compat re-exports: tests (and older callers) reach shared deps through
 # `main`. New code should import from `api.deps` / `services` directly.
 from api.deps import _MAX_BODY_BYTES, _client_ip, _error, rate_limit
-from api.routers import meta, profiles, risk, snapshot
+from api.routers import meta, profiles, report, risk, snapshot
 from config import settings
 from crypto import DecryptionError
 
@@ -84,6 +84,7 @@ app.include_router(meta.router)
 app.include_router(profiles.router)
 app.include_router(snapshot.router)
 app.include_router(risk.router)
+app.include_router(report.router)
 
 
 if __name__ == "__main__":

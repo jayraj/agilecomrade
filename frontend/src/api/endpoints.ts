@@ -101,3 +101,30 @@ export const apiSetRiskDecision = async (
   body: { status: RiskDecisionStatus; note?: string; owner?: string },
 ): Promise<{ status: string; risk_id: string; decision: RiskDecision }> =>
   (await api.post('/api/risk-decision', { risk_id: riskId, ...body })).data
+
+export interface DsmQuestion {
+  ticket_key?: string | null
+  sprint_name?: string | null
+  owner?: string
+  risk_type?: string
+  severity?: string
+  age_days?: number | null
+  reason?: string
+  question: string
+  source?: string
+}
+
+export interface DsmBrief {
+  profile: string
+  last_sync?: string | null
+  overall_brief: string[]
+  focus_items: Array<{ ticket_key?: string | null; owner?: string; severity?: string; summary?: string; why?: string }>
+  questions: DsmQuestion[]
+  open_actions?: Array<{ text?: string; owner?: string; issue_key?: string; due_date?: string }>
+}
+
+export const apiDsmReport = async (): Promise<DsmBrief> =>
+  (await api.get('/api/report/dsm')).data
+
+export const apiDsmReportHtml = async (): Promise<string> =>
+  (await api.get('/api/report/dsm.html', { responseType: 'text' })).data

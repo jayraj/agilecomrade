@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { Zap, RefreshCw, Settings, WifiOff } from 'lucide-react'
+import { MessageSquareText, Zap, RefreshCw, Settings, WifiOff } from 'lucide-react'
 
 interface TopStripProps {
   lastSync: string
@@ -51,6 +51,9 @@ export default function TopStrip({
           <span className="strip-sync-label">{syncing ? 'Syncing...' : 'Sync Now'}</span>
         </button>
 
+        <Link to="/dsm" className="strip-settings-btn" aria-label="DSM Brief" title="DSM Brief">
+          <MessageSquareText size={16} />
+        </Link>
         <Link to="/settings" className="strip-settings-btn" aria-label="Settings" title="Settings">
           <Settings size={16} />
         </Link>
