@@ -72,8 +72,12 @@ export default function App() {
   const location = useLocation()
   const navigate = useNavigate()
   const detailOpen = detail !== null && location.pathname === '/'
-  const { offline } = useSnapshot(syncIntervalSeconds, refreshKey)
   const authRequired = supabaseAuthConfigured()
+  // The landing page doubles as the guest home at `/`; auth pages carry their
+  // own sticky header, so the dashboard chrome stays hidden there too.
+  const isGuestHome = location.pathname === '/' && !isAuthed
+  const immersivePage = isGuestHome || ['/welcome', '/login', '/register'].includes(location.pathname)
+  const { offline } = useSnapshot(syncIntervalSeconds, refreshKey, !immersivePage)
 
   useEffect(() => {
     if (!supabaseAuthConfigured()) return
@@ -157,11 +161,6 @@ export default function App() {
     navigate('/')
     setRefreshKey((k) => k + 1)
   }
-
-  // The landing page doubles as the guest home at `/`; auth pages carry their
-  // own sticky header, so the dashboard chrome stays hidden there too.
-  const isGuestHome = location.pathname === '/' && !isAuthed
-  const immersivePage = isGuestHome || ['/welcome', '/login', '/register'].includes(location.pathname)
 
   return (
     <div className={`app-container${detailOpen ? ' with-sidebar' : ''}${immersivePage ? ' app-container--immersive' : ''}`}>

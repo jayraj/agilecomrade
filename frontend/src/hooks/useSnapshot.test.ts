@@ -98,4 +98,12 @@ describe('useSnapshot polling lifecycle (B1)', () => {
     second.unmount()
     first.unmount()
   })
+
+  it('does not fetch or poll when disabled', async () => {
+    const { unmount } = renderHook(() => useSnapshot(10, 0, false))
+    await advance(0)
+    await advance(30_000)
+    expect(apiSnapshotMock).toHaveBeenCalledTimes(0)
+    unmount()
+  })
 })

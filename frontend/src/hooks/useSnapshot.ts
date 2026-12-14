@@ -143,7 +143,7 @@ const stopPolling = (): void => {
   inflight = null
 }
 
-export function useSnapshot(syncIntervalSeconds: number, refreshKey = 0): SnapshotState {
+export function useSnapshot(syncIntervalSeconds: number, refreshKey = 0, enabled = true): SnapshotState {
   const subscribe = useCallback((callback: () => void) => {
     listeners.add(callback)
     return () => {
@@ -157,7 +157,6 @@ export function useSnapshot(syncIntervalSeconds: number, refreshKey = 0): Snapsh
   const slug = active?.slug
 
   useEffect(() => {
-    pollSubscribers += 1
     const profiles = profileApi.list()
     const hasProfile = !!slug && profiles.some((p) => p.slug === slug)
 
@@ -171,15 +170,17 @@ export function useSnapshot(syncIntervalSeconds: number, refreshKey = 0): Snapsh
       void doFetch()
     }
 
-    if (!hasProfile) {
-      setStore({ noProfile: true, snapshot: null, loading: false, error: null, offline: false })
+    if (!enabled || !hasProfile) {
+      setStore({ noProfile: !hasProfile, snapshot: null, loading: false, error: null, offline: false })
       stopPolling()
-    } else {
-      setStore({ noProfile: false })
-      startPolling(slug, syncIntervalSeconds)
-      window.addEventListener('online', onOnline)
-      window.addEventListener('offline', onOffline)
+      return
     }
+
+    pollSubscribers += 1
+    setStore({ noProfile: false })
+    startPolling(slug, syncIntervalSeconds)
+    window.addEventListener('online', onOnline)
+    window.addEventListener('offline', onOffline)
 
     return () => {
       window.removeEventListener('online', onOnline)
@@ -190,7 +191,7 @@ export function useSnapshot(syncIntervalSeconds: number, refreshKey = 0): Snapsh
         stopPolling()
       }
     }
-  }, [slug, syncIntervalSeconds, refreshKey])
+  }, [slug, syncIntervalSeconds, refreshKey, enabled])
 
   return useSyncExternalStore(subscribe, getSnapshot)
 }
