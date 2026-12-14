@@ -167,19 +167,24 @@
         <li><strong>Cached AI analyses</strong>: prompts and generated mitigation plans, kept with the snapshot until regenerated or deleted.</li>
       </ul>
       <p>Your Jira API token and LLM API key are encrypted at rest with Fernet (AES-128-CBC + HMAC-SHA256) and used only on the server, never returned to your browser. Your access token stays in your browser; the server keeps only its SHA-256 hash.</p>
-      <p>Your browser also keeps an offline copy of your latest dashboard data, plus a few small preferences.</p>
+      <p>Your browser also keeps an offline copy of your latest dashboard data, plus a few small preferences. It may also keep a per-profile/day copy of the latest Morning brief in session storage so the popup can reopen without regenerating immediately.</p>
       <p>Deleting your profile in Settings removes all of the above, including local browser copies. Data sent to AI/LLM when you want to leverage AI remains under that provider's policy (see <a href="#retention">section 4</a>).</p>
     </div>
 
     <h2>2. Data sent to AI/LLM when you want to leverage AI</h2>
     <div class="card">
-      <p>Nothing leaves your server until you click an AI feature — analysis is never automatic.</p>
+      <p>Nothing leaves your server until you trigger an AI feature. AI runs when you click
+      <strong>Mitigate with AI</strong>, <strong>Scan with AI</strong>, or request an
+      <strong>AI Follow-up Message</strong>, or when you open the <strong>Morning brief</strong> popup
+      (including the one automatic popup after a sync when risks are detected). It is not a background process.</p>
       <p>When you trigger an analysis we send relevant Jira data: issue keys, summaries
       (truncated to ~300 characters), descriptions and acceptance criteria (truncated to ~250
       characters), statuses, story points, due dates, sprint info, aggregated sprint metrics
       (burndown gaps), and — for current-sprint analysis — your saved risk decisions. Up to ~30
-      issues are included per analysis. The snapshot you view in the app keeps fuller context
-      (~500-character stored descriptions); this trimming applies only to what leaves the server.</p>
+      issues are included per analysis. The Morning brief sends a compact, grounded summary (health,
+      top risks, recent changes, and open actions) rather than the full snapshot. The snapshot you view
+      in the app keeps fuller context (~500-character stored descriptions); this trimming applies only to
+      what leaves the server.</p>
       <ul>
         <li>Assignees are pseudonymized freshly for each request (John Smith → <code>dev-01</code>).</li>
         <li>Email addresses are scrubbed before analysis.</li>
@@ -217,7 +222,7 @@
     <div class="card">
       <ul>
         <li>Data is retained only while your profile exists — cached snapshots are rebuilt on each sync and deleted with the profile (see section 1 for what's stored where, and how removing your profile clears it).</li>
-        <li>AI analysis runs only when you explicitly trigger it. Results are returned to your browser and cached with the snapshot until the next snapshot refresh.</li>
+        <li>AI analysis runs only when you trigger it (button click, or opening the Morning brief popup, including its one automatic risk-detected popup). Results are returned to your browser and cached with the snapshot until the next snapshot refresh; the Morning brief may also be cached in session storage for the day.</li>
         <li>Deleting your profile doesn't retract data already submitted to a third-party AI provider, which remains subject to that provider's retention policies.</li>
       </ul>
     </div>

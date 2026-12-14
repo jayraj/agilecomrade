@@ -37,7 +37,7 @@ export const profileApi = {
   active(): ProfileCred | null {
     const slug = this.activeSlug()
     if (!slug) return null
-    return this.list().find((p) => p.slug === slug) || null
+    return this.list().find((p) => p.slug === slug) || { slug, token: '' }
   },
 
   add(cred: ProfileCred) {

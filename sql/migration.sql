@@ -132,3 +132,35 @@ revoke all on function public.kv_release_lock(text, text) from public;
 grant execute on function public.kv_incr(text, text, int) to service_role;
 grant execute on function public.kv_acquire_lock(text, text, int) to service_role;
 grant execute on function public.kv_release_lock(text, text) to service_role;
+-- ---------------------------------------------------------------------------
+-- Profile ownership (Supabase Auth users). Optional: without these columns the
+-- app still works with profile tokens, but "My profiles" / claim needs them.
+-- ---------------------------------------------------------------------------
+alter table public.profiles add column if not exists owner_user_id text;
+alter table public.profiles add column if not exists owner_email text;
+create index if not exists profiles_owner_user_id_idx on public.profiles (owner_user_id);
+create index if not exists profiles_owner_email_idx on public.profiles (owner_email);
+
+-- ---------------------------------------------------------------------------
+-- App-owned email OTP (login step-up / registration / password reset).
+-- Only a salted hash of the code is stored. Backend-only: RLS on, no anon
+-- policies (the service-role key bypasses RLS). Brevo delivers the codes;
+-- Supabase Auth never sends these emails.
+-- ---------------------------------------------------------------------------
+create table if not exists public.auth_otps (
+  id           bigserial primary key,
+  email        text not null,
+  purpose      text not null check (purpose in ('login', 'register', 'reset')),
+  code_hash    text not null,
+  attempts     integer not null default 0,
+  expires_at   timestamptz not null,
+  consumed_at  timestamptz null,
+  created_at   timestamptz not null default now()
+);
+
+create index if not exists auth_otps_lookup_idx
+  on public.auth_otps (email, purpose, created_at desc);
+create index if not exists auth_otps_created_idx
+  on public.auth_otps (created_at);
+
+alter table public.auth_otps enable row level security;

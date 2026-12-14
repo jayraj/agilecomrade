@@ -102,29 +102,42 @@ export const apiSetRiskDecision = async (
 ): Promise<{ status: string; risk_id: string; decision: RiskDecision }> =>
   (await api.post('/api/risk-decision', { risk_id: riskId, ...body })).data
 
-export interface DsmQuestion {
+export interface DsmDeveloperQuestions {
+  developer: string
   ticket_key?: string | null
-  sprint_name?: string | null
-  owner?: string
-  risk_type?: string
-  severity?: string
-  age_days?: number | null
-  reason?: string
-  question: string
+  questions: string[]
+}
+
+export interface DsmPriorityAction {
+  priority: 'now' | 'today' | 'watch'
+  ticket_key?: string | null
+  owner: string
+  action: string
+  evidence: string
+}
+
+export interface DsmAiBrief {
+  status: string
   source?: string
+  fallback_reason?: string | null
+  /** AI-generated four-section brief. */
+  overall_health?: string
+  risks?: string[]
+  priority_actions?: DsmPriorityAction[]
+  meeting_questions?: string[]
+  developer_questions?: DsmDeveloperQuestions[]
+  /** Legacy fields kept for older consumers and derived from the sections. */
+  overall_brief?: string[]
+  questions?: Array<{ ticket_key?: string | null; owner?: string; question: string; why?: string }>
+  closing?: string
 }
 
-export interface DsmBrief {
-  profile: string
-  last_sync?: string | null
-  overall_brief: string[]
-  focus_items: Array<{ ticket_key?: string | null; owner?: string; severity?: string; summary?: string; why?: string }>
-  questions: DsmQuestion[]
-  open_actions?: Array<{ text?: string; owner?: string; issue_key?: string; due_date?: string }>
-}
+export const apiDsmReportAi = async (): Promise<DsmAiBrief> =>
+  (await api.post('/api/report/dsm/ai')).data
 
-export const apiDsmReport = async (): Promise<DsmBrief> =>
-  (await api.get('/api/report/dsm')).data
 
-export const apiDsmReportHtml = async (): Promise<string> =>
-  (await api.get('/api/report/dsm.html', { responseType: 'text' })).data
+export const apiListMyProfiles = async (): Promise<{ status: string; profiles: any[]; user?: { email?: string; id?: string }; warning?: string }> =>
+  (await api.get('/api/profiles/mine/list')).data
+
+export const apiClaimProfile = async (slug: string): Promise<{ status: string; profile: any }> =>
+  (await api.post(`/api/profiles/${encodeURIComponent(slug)}/claim`)).data

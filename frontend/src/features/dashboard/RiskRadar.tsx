@@ -1,5 +1,5 @@
 import EmptyDashboard from './EmptyDashboard'
-import { RefreshCw, TriangleAlert } from 'lucide-react'
+import { CircleCheck, Coffee, RefreshCw, ShieldAlert } from 'lucide-react'
 import { useSnapshot } from '../../hooks/useSnapshot'
 import { useSync } from '../../context/SyncContext'
 import SprintCard from './SprintCard'
@@ -8,16 +8,19 @@ import type { Blocker } from '../../api'
 
 interface RiskRadarProps {
   onSelectDetail?: (selection: { kind: 'active' | 'future'; key: string }) => void
+  onOpenBrief?: () => void
 }
 
-export default function RiskRadar({ onSelectDetail }: RiskRadarProps) {
+export default function RiskRadar({ onSelectDetail, onOpenBrief }: RiskRadarProps) {
   const { syncIntervalSeconds, refreshKey } = useSync()
   const { snapshot, loading, error, noProfile } = useSnapshot(syncIntervalSeconds, refreshKey)
 
   const radarData = snapshot?.radar_data ?? []
   const blockers = snapshot?.blockers ?? []
 
-  const hasRisks = radarData.some((r) => (r.risk_types?.length ?? 0) > 0)
+  const riskySprints = radarData.filter((r) => (r.risk_types?.length ?? 0) > 0 || (r.risk_score ?? 0) > 0)
+  const hasRisks = riskySprints.length > 0
+  const peakRisk = Math.max(0, ...riskySprints.map((r) => Math.round(r.risk_score ?? 0)))
 
   if (noProfile) {
     return <EmptyDashboard />
@@ -49,14 +52,44 @@ export default function RiskRadar({ onSelectDetail }: RiskRadarProps) {
       ) : (
         <>
           {radarData.length > 0 && !hasRisks && (
-            <div className="smooth-banner">
-              Hey there, everything is on track with the current sprints. Please continue monitoring for potential risks, address them proactively, and ensure timely follow-up on any mitigation actions.
+            <div className="smooth-banner smooth-banner--ok">
+              <div className="smooth-banner-main">
+                <span className="smooth-banner-icon" aria-hidden="true">
+                  <CircleCheck size={14} strokeWidth={2} />
+                </span>
+                <div className="smooth-banner-copy">
+                  <p className="smooth-banner-title">Hey there, everything is on track</p>
+                  <p className="smooth-banner-body">
+                    Live risk scores for your active sprints show no current concerns. Continue monitoring stalled tickets,
+                    burndown gaps, and fresh bugs; address emerging risks proactively and follow through on every mitigation action.
+                  </p>
+                </div>
+              </div>
+              <button type="button" className="smooth-banner-action" onClick={onOpenBrief}>
+                <Coffee size={12} strokeWidth={2} />
+                Morning brief
+              </button>
             </div>
           )}
           {radarData.length > 0 && hasRisks && (
-            <div className="risk-warning-banner">
-              <TriangleAlert size={16} className="risk-warning-icon" />
-              <span>Attention, one of your sprints is at RISK. Do a proactive assessment!</span>
+            <div className="smooth-banner smooth-banner--risk" role="status">
+              <div className="smooth-banner-main">
+                <span className="smooth-banner-icon" aria-hidden="true">
+                  <ShieldAlert size={14} strokeWidth={2} />
+                </span>
+                <div className="smooth-banner-copy">
+                  <p className="smooth-banner-title">Attention needed — delivery risk detected</p>
+                  <p className="smooth-banner-body">
+                    {riskySprints.length} active sprint stream{riskySprints.length === 1 ? '' : 's'} {riskySprints.length === 1 ? 'is' : 'are'} showing
+                    elevated risk{peakRisk > 0 ? `, peaking at ${peakRisk}%` : ''}. Review stalled work, burndown gaps, and fresh bugs now;
+                    assign clear mitigation owners and confirm follow-up in today’s standup.
+                  </p>
+                </div>
+              </div>
+              <button type="button" className="smooth-banner-action" onClick={onOpenBrief}>
+                <Coffee size={12} strokeWidth={2} />
+                Morning brief
+              </button>
             </div>
           )}
 

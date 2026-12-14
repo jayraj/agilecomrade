@@ -21,6 +21,7 @@ export interface ProfileSettings {
   testing: boolean
   saving: boolean
   deleting: boolean
+  loading: boolean
   confirmDelete: boolean
   testResult: { status: string; text: string } | null
   message: { kind: 'ok' | 'err'; text: string } | null
@@ -57,6 +58,7 @@ export const useProfileSettings = (
   const [testing, setTesting] = useState(false)
   const [saving, setSaving] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [loading, setLoading] = useState(Boolean(initialActive))
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [testResult, setTestResult] = useState<{ status: string; text: string } | null>(null)
   const [message, setMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
@@ -111,6 +113,7 @@ export const useProfileSettings = (
     setCurrentSlug(slug)
     setMessage(null)
     setFieldErrors({})
+    setLoading(true)
     setForm((f) => ({ ...f, slug }))
     try {
       const { profile } = await apiGetProfile(slug)
@@ -138,6 +141,8 @@ export const useProfileSettings = (
       } else {
         setMessage({ kind: 'err', text: apiErrorMessage(error) })
       }
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -342,6 +347,7 @@ export const useProfileSettings = (
     testing,
     saving,
     deleting,
+    loading,
     confirmDelete,
     testResult,
     message,

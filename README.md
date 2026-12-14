@@ -77,7 +77,21 @@ ENCRYPTION_KEY=            # python -c "from cryptography.fernet import Fernet; 
 SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
 SRR_STATE_BACKEND=         # memory (default) | supabase — see "Shared state" below
+BREVO_API_KEY=             # transactional email (OTP codes) — server-side only
+BREVO_SENDER_EMAIL=
+BREVO_SENDER_NAME=Agile Comrade
+EMAIL_DRY_RUN=false        # true logs OTP codes to the backend log instead of sending
 ```
+
+### Auth and email OTP
+
+Supabase Auth keeps passwords and sessions; the **backend owns the email OTP**
+(login step-up, registration, password reset) and delivers codes through
+**Brevo**. Only a hash of each code is stored (`auth_otps` table from
+`sql/migration.sql`). By default codes are emailed to the user (6 digits,
+10-minute expiry, single-use, rate-limited). Set `EMAIL_DRY_RUN=true` in local
+development to print codes to the backend log instead of sending email. Accounts
+are created only after the emailed code is verified.
 
 ### Shared state (`SRR_STATE_BACKEND`)
 

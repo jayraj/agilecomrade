@@ -1,5 +1,6 @@
 import axios from 'axios'
 import { profileApi } from './profileStore'
+import { ensureSession } from '../auth/supabaseAuth'
 
 export const API_BASE = import.meta.env.VITE_API_BASE || (import.meta.env.DEV ? 'http://127.0.0.1:5002' : '/api')
 
@@ -34,12 +35,17 @@ export const api = axios.create({
   timeout: 90000,
 })
 
-// Attach the active profile's slug + token to every request.
-api.interceptors.request.use((config) => {
+// Attach the active profile's slug + token and Supabase session (if logged in).
+// The access token is refreshed here when it is (nearly) expired.
+api.interceptors.request.use(async (config) => {
   const active = profileApi.active()
-  if (active) {
+  if (active?.slug) {
     config.headers.set('X-SRR-Profile', active.slug)
-    config.headers.set('X-SRR-Token', active.token)
+    if (active.token) config.headers.set('X-SRR-Token', active.token)
+  }
+  const session = await ensureSession()
+  if (session?.access_token) {
+    config.headers.set('Authorization', `Bearer ${session.access_token}`)
   }
   return config
 })

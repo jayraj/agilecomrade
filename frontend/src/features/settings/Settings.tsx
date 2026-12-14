@@ -14,6 +14,7 @@ export default function Settings({ onSelectProfile }: SettingsProps) {
     currentSlug,
     confirmDelete,
     deleting,
+    loading,
     isCreate,
     isView,
     isEdit,
@@ -52,25 +53,19 @@ export default function Settings({ onSelectProfile }: SettingsProps) {
         <a href="/user-guide.html" target="_blank" rel="noreferrer">Read the User Guide →</a>
       </p>
 
-      {isCreate && (
-        <div className="no-data">
-          <p>No profile saved in this browser yet. Create your first one below.</p>
-        </div>
-      )}
-
-      {isCreate && message?.kind === 'ok' && (
-        <div className={`form-message ${message.kind}`}>{message.text}</div>
-      )}
-
-      {currentSlug && (
+      {currentSlug && !isCreate && (
         <>
-          <h3 className="saved-profile-heading">Saved profile (this browser)</h3>
           {message?.kind === 'ok' && (
+            <div className={`form-message ${message.kind}`}>{message.text}</div>
+          )}
+          {message?.kind === 'err' && isView && (
             <div className={`form-message ${message.kind}`}>{message.text}</div>
           )}
           <SavedProfileCard
             slug={currentSlug}
             form={form}
+            loading={loading}
+            defaultModel={defaultModels[form.llm_provider] || ''}
             confirmDelete={confirmDelete}
             deleting={deleting}
             onStartDelete={startDelete}
@@ -79,6 +74,16 @@ export default function Settings({ onSelectProfile }: SettingsProps) {
             onEdit={enterEdit}
           />
         </>
+      )}
+
+      {isCreate && (
+        <div className="no-data">
+          <p>No profile saved in this browser yet. Create your first one below.</p>
+        </div>
+      )}
+
+      {isCreate && message?.kind === 'ok' && (
+        <div className={`form-message ${message.kind}`}>{message.text}</div>
       )}
 
       {!isView && (

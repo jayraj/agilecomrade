@@ -19,6 +19,22 @@ class Settings(BaseSettings):
     # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
     encryption_key: str = ""
 
+    # Transactional email (Brevo). The backend owns every send; the API key
+    # never reaches the browser. EMAIL_DRY_RUN logs codes instead of sending
+    # (local development only).
+    brevo_api_key: str = ""
+    brevo_sender_email: str = ""
+    brevo_sender_name: str = "Agile Comrade"
+    email_dry_run: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("EMAIL_DRY_RUN", "email_dry_run"),
+    )
+
+    # App-owned email OTP (login / register / password reset).
+    otp_ttl_seconds: int = 600
+    otp_max_attempts: int = 5
+    otp_resend_seconds: int = 60
+
     # Cross-instance app state (rate limits, refresh locks, TTL caches).
     # "memory" (default) is per-process; "supabase" shares state across
     # serverless instances via the kv_store table. Env: SRR_STATE_BACKEND.

@@ -1,5 +1,14 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { MessageSquareText, Zap, RefreshCw, Settings, WifiOff } from 'lucide-react'
+import {
+  LogIn,
+  LogOut,
+  RefreshCw,
+  Settings as SettingsIcon,
+  WifiOff,
+} from 'lucide-react'
+import AppBrand from './AppBrand'
+import { initialsFrom } from '../utils/format'
 
 interface TopStripProps {
   lastSync: string
@@ -7,6 +16,11 @@ interface TopStripProps {
   offline: boolean
   onSyncNow: () => void
   activeProfile: string | null
+  userEmail?: string | null
+  authConfigured?: boolean
+  onLoginClick?: () => void
+  onLogout?: () => void
+  showAppNav?: boolean
 }
 
 export default function TopStrip({
@@ -15,48 +29,145 @@ export default function TopStrip({
   offline,
   onSyncNow,
   activeProfile,
+  userEmail,
+  authConfigured,
+  onLoginClick,
+  onLogout,
+  showAppNav = true,
 }: TopStripProps) {
+  const [menuOpen, setMenuOpen] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const firstItemRef = useRef<HTMLAnchorElement>(null)
+
+  const closeMenu = (restoreFocus = false) => {
+    setMenuOpen(false)
+    if (restoreFocus) triggerRef.current?.focus()
+  }
+
+  // Close on outside click and Escape; move focus into the menu on open.
+  useEffect(() => {
+    if (!menuOpen) return
+    firstItemRef.current?.focus()
+
+    const onPointerDown = (event: MouseEvent | TouchEvent) => {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false)
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation()
+        closeMenu(true)
+      }
+    }
+
+    document.addEventListener('mousedown', onPointerDown)
+    document.addEventListener('touchstart', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown)
+      document.removeEventListener('touchstart', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [menuOpen])
+
+  const handleLogout = () => {
+    closeMenu()
+    onLogout?.()
+  }
+
   return (
     <header className="top-strip">
-      <Link to="/" className="strip-brand" aria-label="Go to home">
-        <span className="strip-brand-logo">
-          <Zap size={13} className="strip-brand-logo-icon" />
-        </span>
-        <span className="strip-brand-text">
-          <span className="strip-brand-name">Agile Comrade</span>
-          <span className="strip-brand-tagline">Your sprint companion</span>
-        </span>
-      </Link>
+      <AppBrand to="/" />
 
       <div className="top-strip-actions">
-        {offline && (
-          <span className="offline-badge" role="status">
-            <WifiOff size={12} />
-            Offline
-          </span>
+        {showAppNav && (
+          <>
+            {offline && (
+              <span className="offline-badge" role="status">
+                <WifiOff size={12} />
+                Offline
+              </span>
+            )}
+            <span className="last-sync">
+              {offline ? 'Showing data from' : 'Last sync:'}{' '}
+              <span className="last-sync-time">{lastSync}</span>
+            </span>
+
+            <button
+              type="button"
+              onClick={onSyncNow}
+              className="strip-sync-btn"
+              disabled={syncing || !activeProfile || offline}
+              title={offline ? 'You are offline — reconnecting will sync automatically' : undefined}
+            >
+              <RefreshCw size={14} className={syncing ? 'spin strip-sync-icon' : 'strip-sync-icon'} />
+              <span className="strip-sync-label">{syncing ? 'Syncing...' : 'Sync Now'}</span>
+            </button>
+          </>
         )}
-        <span className="last-sync">
-          {offline ? 'Showing data from' : 'Last sync:'}{' '}
-          <span className="last-sync-time">{lastSync}</span>
-        </span>
 
-        <button
-          type="button"
-          onClick={onSyncNow}
-          className="strip-sync-btn"
-          disabled={syncing || !activeProfile || offline}
-          title={offline ? 'You are offline — reconnecting will sync automatically' : undefined}
-        >
-          <RefreshCw size={14} className={syncing ? 'spin strip-sync-icon' : 'strip-sync-icon'} />
-          <span className="strip-sync-label">{syncing ? 'Syncing...' : 'Sync Now'}</span>
-        </button>
+        {authConfigured && !userEmail && (
+          <button type="button" className="strip-settings-btn" aria-label="Login" title="Login" onClick={onLoginClick}>
+            <LogIn size={16} />
+          </button>
+        )}
 
-        <Link to="/dsm" className="strip-settings-btn" aria-label="DSM Brief" title="DSM Brief">
-          <MessageSquareText size={16} />
-        </Link>
-        <Link to="/settings" className="strip-settings-btn" aria-label="Settings" title="Settings">
-          <Settings size={16} />
-        </Link>
+        {userEmail && (
+          <div className="strip-profile" ref={menuRef}>
+            <button
+              type="button"
+              ref={triggerRef}
+              className="strip-profile-btn"
+              aria-haspopup="menu"
+              aria-expanded={menuOpen}
+              aria-label="Account menu"
+              title={userEmail}
+              onClick={() => setMenuOpen((open) => !open)}
+            >
+              <span className="strip-profile-avatar" aria-hidden="true">
+                {initialsFrom(activeProfile || userEmail)}
+              </span>
+            </button>
+
+            {menuOpen && (
+              <div className="strip-profile-menu" role="menu" aria-label="Account">
+                <div className="strip-profile-head">
+                  <span className="strip-profile-head-avatar" aria-hidden="true">
+                    {initialsFrom(activeProfile || userEmail)}
+                  </span>
+                  <span className="strip-profile-head-text">
+                    <span className="strip-profile-head-email" title={userEmail}>{userEmail}</span>
+                    <span className="strip-profile-head-meta">
+                      {activeProfile ? `Profile · ${activeProfile}` : 'No active profile'}
+                    </span>
+                  </span>
+                </div>
+
+                <div className="strip-profile-divider" role="separator" />
+
+                <Link
+                  to="/settings"
+                  ref={firstItemRef}
+                  className="strip-profile-item"
+                  role="menuitem"
+                  onClick={() => closeMenu()}
+                >
+                  <SettingsIcon size={16} strokeWidth={2} />
+                  Settings
+                </Link>
+                <button
+                  type="button"
+                  className="strip-profile-item strip-profile-item--danger"
+                  role="menuitem"
+                  onClick={handleLogout}
+                >
+                  <LogOut size={16} strokeWidth={2} />
+                  Log out
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </header>
   )

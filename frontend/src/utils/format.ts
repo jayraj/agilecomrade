@@ -8,6 +8,10 @@ export const setJiraTimezone = (tz: string | null | undefined): void => {
   displayTimezone = tz || null
 }
 
+/** Two-letter initials for gradient avatars (profile slug first, email fallback). */
+export const initialsFrom = (value: string | null | undefined): string =>
+  (value || '?').replace(/[^a-zA-Z0-9]/g, '').slice(0, 2).toUpperCase() || '?'
+
 export interface RiskDetectFields {
   issue_key?: string
   issue_keys?: string[]

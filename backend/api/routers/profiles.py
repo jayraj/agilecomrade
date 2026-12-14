@@ -7,7 +7,7 @@ from urllib.parse import quote as urlquote
 
 from fastapi import APIRouter, Request
 
-from api.deps import _auth, _client_ip, _error, rate_limit
+from api.deps import _auth, _client_ip, _error, _supabase_user_from_bearer, rate_limit
 from config import UserConfig
 from crypto import decrypt_strict, encrypt, sha256_hex
 from jira_fetcher import JiraFetcher
@@ -42,6 +42,7 @@ def create_profile(request: Request, body: dict):
         return limited
 
     try:
+        user = _supabase_user_from_bearer(request)
         row = {
             "slug": slug,
             "access_token_hash": sha256_hex(access_token),
@@ -54,6 +55,10 @@ def create_profile(request: Request, body: dict):
             "llm_api_key_enc": encrypt(config.llm_api_key),
             "story_points_field": config.story_points_field or None,
         }
+        # Optional ownership (if authenticated and columns exist). Safe to ignore if schema lacks columns.
+        if user:
+            row["owner_user_id"] = user.get("id")
+            row["owner_email"] = user.get("email")
         created = store.create_profile(row)
     except DuplicateProfileError:
         # Don't echo the slug: creation responses should not confirm which
@@ -107,6 +112,46 @@ def get_profile(slug: str, request: Request):
         return _error("Profile mismatch", 403)
     config = UserConfig.from_row(row, decrypt_strict)
     return {"status": "ok", "profile": sanitized_config(row, config)}
+
+
+@router.get("/api/profiles/mine/list")
+def list_my_profiles(request: Request):
+    user = _supabase_user_from_bearer(request)
+    if not user:
+        return _error("Authentication required", 401)
+    try:
+        rows = store.list_profiles_by_owner(user_id=user.get("id", ""), email=user.get("email", ""))
+    except Exception as e:
+        logger.error(f"List my profiles failed: {e}")
+        return {"status": "ok", "profiles": [], "warning": "Profile ownership is not configured in storage yet."}
+    profiles = []
+    for row in rows:
+        try:
+            config = UserConfig.from_row(row, decrypt_strict)
+            profiles.append(sanitized_config(row, config))
+        except Exception:
+            profiles.append({"slug": row.get("slug"), "jira_cloud_url": row.get("jira_cloud_url"), "project_keys": row.get("project_keys")})
+    return {"status": "ok", "profiles": profiles, "user": {"email": user.get("email"), "id": user.get("id")}}
+
+
+@router.post("/api/profiles/{slug}/claim")
+def claim_profile(slug: str, request: Request):
+    """Link a logged-in Supabase user to an existing profile (requires profile token once)."""
+    user = _supabase_user_from_bearer(request)
+    if not user:
+        return _error("Login required before claiming a profile", 401)
+    row, error = _auth(request)  # must prove access via token (or already owner)
+    if error:
+        return error
+    if row.get("slug") != slug:
+        return _error("Profile mismatch", 403)
+    try:
+        updated = store.update_profile(slug, {"owner_user_id": user.get("id"), "owner_email": user.get("email")})
+    except RuntimeError as e:
+        logger.error(f"Claim profile failed: {e}")
+        return _error("Could not save profile ownership. Ensure profiles table has owner_user_id/owner_email columns.", 500)
+    config = UserConfig.from_row(updated or row, decrypt_strict)
+    return {"status": "ok", "profile": sanitized_config(updated or row, config), "user": {"email": user.get("email")}}
 
 
 @router.put("/api/profiles/{slug}")

@@ -10,6 +10,7 @@ from config import settings
 logger = logging.getLogger(__name__)
 
 TABLE = "profiles"
+OTP_TABLE = "auth_otps"
 
 
 class DuplicateProfileError(RuntimeError):
@@ -58,13 +59,30 @@ class SupabaseStore:
         return rows[0] if rows else None
 
     def create_profile(self, row: dict) -> dict:
-        rows = self._request("POST", TABLE, json=row)
-        return rows[0] if rows else row
+        try:
+            rows = self._request("POST", TABLE, json=row)
+            return rows[0] if rows else row
+        except RuntimeError as e:
+            # Backward compat: DB may not have owner columns yet.
+            if "owner_" in str(e):
+                cleaned = {k:v for k,v in row.items() if not k.startswith('owner_')}
+                if cleaned != row:
+                    rows = self._request("POST", TABLE, json=cleaned)
+                    return rows[0] if rows else cleaned
+            raise
 
     def update_profile(self, slug: str, patch: dict) -> dict | None:
         patch = {k: v for k, v in patch.items() if v is not None}
-        rows = self._request("PATCH", f"{TABLE}?slug=eq.{urlquote(slug, safe='')}", json=patch)
-        return rows[0] if rows else None
+        try:
+            rows = self._request("PATCH", f"{TABLE}?slug=eq.{urlquote(slug, safe='')}", json=patch)
+            return rows[0] if rows else None
+        except RuntimeError as e:
+            if "owner_" in str(e):
+                cleaned = {k:v for k,v in patch.items() if not k.startswith('owner_')}
+                if cleaned != patch:
+                    rows = self._request("PATCH", f"{TABLE}?slug=eq.{urlquote(slug, safe='')}", json=cleaned)
+                    return rows[0] if rows else None
+            raise
 
     def clear_snapshot(self, slug: str):
         """Invalidate the cached snapshot so the next request re-fetches."""
@@ -84,3 +102,62 @@ class SupabaseStore:
         successful delete.
         """
         return self._request("DELETE", f"{TABLE}?slug=eq.{urlquote(slug, safe='')}")
+
+    def list_profiles_by_owner(self, user_id: str = "", email: str = "") -> list[dict]:
+        """Best-effort owner lookup. Returns [] if owner columns are unavailable."""
+        user_id = (user_id or "").strip()
+        email = (email or "").strip().lower()
+        if not user_id and not email:
+            return []
+        # Prefer user_id
+        if user_id:
+            try:
+                return self._request("GET", f"{TABLE}?owner_user_id=eq.{urlquote(user_id, safe='')}&select=*") or []
+            except Exception:
+                pass
+        if email:
+            try:
+                return self._request("GET", f"{TABLE}?owner_email=eq.{urlquote(email, safe='')}&select=*") or []
+            except Exception:
+                return []
+        return []
+
+    # ------------------------------------------------------------------ #
+    # App-owned email OTP (auth_otps table)
+    # ------------------------------------------------------------------ #
+    def create_auth_otp(self, email: str, purpose: str, code_hash: str, expires_at: str) -> dict:
+        rows = self._request(
+            "POST",
+            OTP_TABLE,
+            json={
+                "email": (email or "").strip().lower(),
+                "purpose": purpose,
+                "code_hash": code_hash,
+                "expires_at": expires_at,
+                "attempts": 0,
+            },
+        )
+        return rows[0] if rows else {}
+
+    def get_active_auth_otp(self, email: str, purpose: str) -> dict | None:
+        path = (
+            f"{OTP_TABLE}?email=eq.{urlquote((email or '').strip().lower(), safe='')}"
+            f"&purpose=eq.{urlquote(purpose, safe='')}"
+            "&consumed_at=is.null&order=created_at.desc&limit=1&select=*"
+        )
+        rows = self._request("GET", path)
+        return rows[0] if rows else None
+
+    def increment_auth_otp_attempts(self, otp_id, attempts: int) -> None:
+        self._request("PATCH", f"{OTP_TABLE}?id=eq.{urlquote(str(otp_id), safe='')}", json={"attempts": attempts})
+
+    def consume_auth_otp(self, otp_id, consumed_at: str) -> None:
+        self._request("PATCH", f"{OTP_TABLE}?id=eq.{urlquote(str(otp_id), safe='')}", json={"consumed_at": consumed_at})
+
+    def prune_auth_otps(self, older_than: str) -> None:
+        """Best-effort cleanup of stale OTP rows."""
+        try:
+            self._request("DELETE", f"{OTP_TABLE}?created_at=lt.{urlquote(older_than, safe='')}")
+        except Exception as e:
+            logger.warning("Auth OTP prune failed (ignored): %s", e)
+
