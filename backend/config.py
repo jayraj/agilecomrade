@@ -35,6 +35,14 @@ class Settings(BaseSettings):
     otp_max_attempts: int = 5
     otp_resend_seconds: int = 60
 
+    # Optional "Try demo" login (server-side only). When enabled, POST
+    # /api/auth/demo-login signs into this pre-provisioned Supabase user and
+    # returns a normal session so the demo user can land on the dashboard.
+    # Keep disabled unless a demo user/profile is configured.
+    demo_login_enabled: bool = False
+    demo_user_email: str = ""
+    demo_user_password: str = ""
+
     # Cross-instance app state (rate limits, refresh locks, TTL caches).
     # "memory" (default) is per-process; "supabase" shares state across
     # serverless instances via the kv_store table. Env: SRR_STATE_BACKEND.

@@ -1,6 +1,8 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Activity, ArrowRight, BarChart3, BrainCircuit, Layers, Sparkles, TrendingUp } from 'lucide-react'
 import AppBrand from '../../components/AppBrand'
+import { demoLogin, supabaseAuthConfigured } from '../../auth/supabaseAuth'
 
 const FEATURES = [
   {
@@ -28,6 +30,23 @@ const BOARD_CARDS = [
 const VELOCITY_BARS = [40, 62, 52, 78, 66, 84]
 
 export default function LandingPage() {
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const authReady = supabaseAuthConfigured()
+
+  const handleDemo = async () => {
+    setBusy(true); setErr(null)
+    try {
+      await demoLogin()
+      // Full navigation so App reboots and resolves the demo profile cleanly.
+      window.location.assign('/')
+    } catch (e: any) {
+      const message = e?.message || 'Demo login is unavailable.'
+      setErr(/not available|404/i.test(message) ? 'Live demo is not available on this environment.' : message)
+      setBusy(false)
+    }
+  }
+
   return (
     <div className="welcome-page">
       <header className="welcome-header">
@@ -67,10 +86,19 @@ export default function LandingPage() {
             <Link to="/register" className="welcome-cta-primary">
               Start for free <ArrowRight size={14} />
             </Link>
-            <Link to="/login" className="welcome-cta-secondary">
+            <button
+              type="button"
+              className="welcome-cta-secondary"
+              onClick={() => void handleDemo()}
+              disabled={busy || !authReady}
+            >
+              {busy ? 'Opening demo…' : 'Try live demo'}
+            </button>
+            <Link to="/login" className="welcome-cta-tertiary">
               Login
             </Link>
           </div>
+          {err && <p className="welcome-demo-error" role="status">{err}</p>}
 
           <div className="welcome-features">
             {FEATURES.map(({ icon: Icon, title, text }) => (

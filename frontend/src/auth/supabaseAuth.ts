@@ -269,6 +269,21 @@ export async function sendPasswordResetOtp(email: string) {
   await sendOtp(email, 'reset')
 }
 
+/**
+ * "Try demo" login: the backend signs into a pre-provisioned demo user and
+ * returns a normal Supabase session. Bypasses OTP for that demo account only.
+ */
+export async function demoLogin(): Promise<SupaSession> {
+  const data = await appFetch<{ status: string; session: SupaSession }>('/api/auth/demo-login', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  })
+  const session = toSession(data?.session)
+  setSession(session)
+  setPending(null)
+  return session
+}
+
 export async function logout() {
   const token = getAccessToken()
   setSession(null)

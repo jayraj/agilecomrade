@@ -11,6 +11,7 @@ import {
 import AppBrand from '../../components/AppBrand'
 import {
   AuthApiError,
+  demoLogin,
   registerAndSignIn,
   sendOtp,
   sendPasswordResetOtp,
@@ -171,6 +172,23 @@ export default function AuthPage({ mode, onAuthed }: Props) {
     setNewPassword('')
     setErr(null)
     setMsg(null)
+  }
+
+  const runDemoLogin = async () => {
+    setBusy(true); setErr(null); setMsg(null)
+    try {
+      const session = await demoLogin()
+      await onAuthed(session.user?.email || 'demo@local')
+      navigate(next, { replace: true })
+    } catch (e: any) {
+      const message = e?.message || 'Demo login is unavailable.'
+      // When demo is not configured the endpoint returns 404; show a clear hint.
+      if (/not available|404/i.test(message)) {
+        setErr('Live demo is not available on this environment.')
+      } else {
+        setErr(message)
+      }
+    } finally { setBusy(false) }
   }
 
   return (
@@ -383,6 +401,21 @@ export default function AuthPage({ mode, onAuthed }: Props) {
                     {busy ? 'Please wait…' : (isRegister ? 'Create account' : 'Log in')} {!busy && <ArrowRight size={14} />}
                   </button>
                 </form>
+
+                <div className="auth-demo">
+                  <div className="auth-demo-divider" role="separator" aria-label="or">
+                    <span>or</span>
+                  </div>
+                  <button
+                    type="button"
+                    className="auth-demo-btn"
+                    disabled={busy || !authReady}
+                    onClick={() => void runDemoLogin()}
+                  >
+                    Try live demo
+                  </button>
+                  <p className="auth-demo-note">Explore a real demo workspace — no account or setup needed.</p>
+                </div>
 
                 <p className="auth-switch">
                   {isRegister ? 'Already have an account?' : 'New to Agile Comrade?'}{' '}
