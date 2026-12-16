@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   CircleCheck,
   Coffee,
@@ -13,9 +13,8 @@ import {
   X,
 } from 'lucide-react'
 import { apiDsmReportAi, type DsmAiBrief } from '../../api/endpoints'
-import { profileApi } from '../../api'
+import { profileApi, SHOW_AI_DEBUG } from '../../api'
 import { useSnapshot } from '../../hooks/useSnapshot'
-import { useSync } from '../../context/SyncContext'
 import { describeAiFallback } from '../../utils/format'
 import { briefToText, structureBrief } from './briefContent'
 
@@ -24,41 +23,57 @@ interface Props {
   onClose: () => void
 }
 
+function localDayKey(): string {
+  const now = new Date()
+  const yyyy = now.getFullYear()
+  const mm = String(now.getMonth() + 1).padStart(2, '0')
+  const dd = String(now.getDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
+
+function readCachedBrief(key: string): DsmAiBrief | null {
+  try {
+    const cached = sessionStorage.getItem(key)
+    return cached ? (JSON.parse(cached) as DsmAiBrief) : null
+  } catch {
+    return null
+  }
+}
+
+function readAutoPref(key: string): boolean {
+  try {
+    return localStorage.getItem(key) === '1'
+  } catch {
+    return false
+  }
+}
+
 export default function DsmModal({ open, onClose }: Props) {
-  // Mount the dialog only while open, and reuse the same AI brief for the day.
+  // Mount the dialog only while open, so open/close has a single, predictable lifecycle.
   if (!open) return null
   return <SprintBriefDialog onClose={onClose} />
 }
 
 function SprintBriefDialog({ onClose }: { onClose: () => void }) {
-  const { syncIntervalSeconds, refreshKey } = useSync()
-  const { snapshot } = useSnapshot(syncIntervalSeconds, refreshKey)
+  const { snapshot } = useSnapshot()
   const activeProfile = profileApi.activeSlug() || 'Sprint'
-  const cacheKey = `srr_dsm_ai_${profileApi.activeSlug() || 'default'}_${new Date().toISOString().slice(0, 10)}`
+  const profileSlug = profileApi.activeSlug() || 'default'
+  const cacheKey = `srr_dsm_ai_${profileSlug}_${localDayKey()}`
+  const autoPrefKey = `srr_dsm_auto_${profileSlug}`
 
-  const [brief, setBrief] = useState<DsmAiBrief | null>(() => {
-    try {
-      const cached = sessionStorage.getItem(cacheKey)
-      return cached ? (JSON.parse(cached) as DsmAiBrief) : null
-    } catch {
-      return null
-    }
-  })
-  const [loading, setLoading] = useState(() => brief === null)
+  const [brief, setBrief] = useState<DsmAiBrief | null>(() => readCachedBrief(cacheKey))
+  const [autoGenerate, setAutoGenerate] = useState(() => readAutoPref(autoPrefKey))
+  const [loading, setLoading] = useState(() => readAutoPref(autoPrefKey)) // auto-on => generate fresh on open
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
+  const inFlightRef = useRef(false)
 
-  const generate = async (force = false) => {
+  const generateFresh = async () => {
+    if (inFlightRef.current) return
+    inFlightRef.current = true
     setLoading(true)
     setError(null)
     try {
-      if (!force) {
-        const cached = sessionStorage.getItem(cacheKey)
-        if (cached) {
-          setBrief(JSON.parse(cached) as DsmAiBrief)
-          return
-        }
-      }
       const data = await apiDsmReportAi()
       setBrief(data)
       try {
@@ -69,16 +84,29 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
     } catch {
       setError('Could not generate the AI brief. Check your AI provider in Settings and try again.')
     } finally {
+      inFlightRef.current = false
       setLoading(false)
     }
   }
 
   useEffect(() => {
-    if (!loading) return
-    void generate()
-    // Generate once per mount; Regenerate is the explicit refresh path.
+    // Auto-generate (opt-in): generate a fresh brief on every open.
+    // Manual (default): never call AI on open; show cached brief if present, else the Generate action.
+    if (autoGenerate) {
+      void generateFresh()
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
+
+  const onToggleAuto = (next: boolean) => {
+    setAutoGenerate(next)
+    try {
+      localStorage.setItem(autoPrefKey, next ? '1' : '0')
+    } catch {
+      // Ignore storage failures; the in-memory preference still applies.
+    }
+    // Preference is applied on next open (mount); no API call on toggle.
+  }
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -134,7 +162,7 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
             <button
               type="button"
               className="morning-brief-icon-btn"
-              onClick={() => void generate(true)}
+              onClick={() => void generateFresh()}
               disabled={loading}
               aria-label="Regenerate brief"
               title="Regenerate brief"
@@ -158,6 +186,23 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
         </div>
 
         <div className="morning-brief-body">
+          {!structured && !loading && !error && (
+            <div className="morning-brief-generate">
+              <div className="morning-brief-generate-icon" aria-hidden="true">
+                <Sparkles size={18} strokeWidth={2} />
+              </div>
+              <h3 className="morning-brief-generate-title">Generate your morning brief</h3>
+              <p className="morning-brief-generate-text">
+                Creates an AI summary of sprint health, risks, and standup questions from your current sprint data.
+              </p>
+              <button type="button" className="ai-scan-btn" onClick={() => void generateFresh()}>
+                <Sparkles size={16} strokeWidth={2} />
+                Generate brief
+              </button>
+              <p className="morning-brief-generate-note">AI runs only when you generate it. You can enable auto-generate after your first brief.</p>
+            </div>
+          )}
+
           {loading && !structured && (
             <div className="brief-loading" role="status">
               <span className="app-loading-spinner" aria-hidden="true" />
@@ -169,7 +214,7 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
             <div className="brief-fallback-note brief-fallback-note--error" role="alert">
               <TriangleAlert size={15} strokeWidth={2} />
               <span>{error}</span>
-              <button type="button" className="copy-btn" onClick={() => void generate(true)}>Try again</button>
+              <button type="button" className="copy-btn" onClick={() => void generateFresh()}>Try again</button>
             </div>
           )}
 
@@ -177,7 +222,7 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
             <div className="brief-fallback-note" role="status">
               <TriangleAlert size={15} strokeWidth={2} />
               <span>{fallbackNote} Showing the rule-based brief instead.</span>
-              <button type="button" className="copy-btn" onClick={() => void generate(true)}>Try again</button>
+              <button type="button" className="copy-btn" onClick={() => void generateFresh()}>Try again</button>
             </div>
           )}
 
@@ -260,6 +305,31 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
                   )}
                 </div>
               </section>
+
+              {SHOW_AI_DEBUG && (brief?.prompt || brief?.raw_response) && (
+                <details className="prompt-details">
+                  <summary>🔍 View AI Prompt &amp; Raw Response</summary>
+                  {brief?.llm && (
+                    <div className="ai-info-line">
+                      <span>🤖 LLM: {brief.llm.provider} · {brief.llm.model}</span>
+                      <span className={`ai-used ${brief.ai_used ? 'yes' : 'no'}`}>
+                        {brief.ai_used ? 'AI used' : 'Rule-based fallback'}
+                      </span>
+                    </div>
+                  )}
+                  {brief?.fallback_reason && (
+                    <div className="ai-info-line">
+                      <span>Fallback reason: {brief.fallback_reason}</span>
+                    </div>
+                  )}
+                  <div className="prompt-block">
+                    <div className="prompt-label">Prompt sent to model:</div>
+                    <pre>{brief?.prompt || '—'}</pre>
+                    <div className="prompt-label">Model response:</div>
+                    <pre>{brief?.raw_response || '⚠️ No model response (fallback or unavailable).'}</pre>
+                  </div>
+                </details>
+              )}
             </>
           )}
         </div>
@@ -269,7 +339,19 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
             <Users size={11} strokeWidth={2} />
             <span>Prepared for the {activeProfile} daily standup</span>
           </div>
-          <button type="button" className="morning-brief-primary" onClick={onClose}>Got it</button>
+          <div className="morning-brief-footer-actions">
+            {structured && (
+              <label className="morning-brief-auto-toggle morning-brief-auto-toggle--footer">
+                <input
+                  type="checkbox"
+                  checked={autoGenerate}
+                  onChange={(e) => onToggleAuto(e.target.checked)}
+                />
+                <span>Auto-generate on open</span>
+              </label>
+            )}
+            <button type="button" className="morning-brief-primary" onClick={onClose}>Got it</button>
+          </div>
         </div>
       </div>
     </div>

@@ -30,8 +30,8 @@ const readToken = (name: string, fallback: string): string => {
 }
 
 export default function VelocityTrend() {
-  const { syncIntervalSeconds, refreshKey } = useSync()
-  const { snapshot, loading, noProfile } = useSnapshot(syncIntervalSeconds, refreshKey)
+  useSync()
+  const { snapshot, loading, noProfile } = useSnapshot()
 
   // Some mobile browsers don't fire a resize after orientation change,
   // leaving Chart.js canvases at their pre-rotation width.

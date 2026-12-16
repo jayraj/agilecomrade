@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import axios from 'axios'
 import { apiSnapshot, profileApi, type Snapshot } from '../api'
 import { loadOfflineSnapshot, saveOfflineSnapshot } from '../utils/offlineCache'
@@ -46,13 +46,22 @@ export const subscribeLastSync = (listener: (lastSync: string | null) => void): 
   }
 }
 
+/** Test-only reset to avoid cross-test module state leaks. */
+export const __resetSnapshotStoreForTests = (): void => {
+  stopPolling()
+  inflight = null
+  pollSubscribers = 0
+  activeSlug = null
+  current = { snapshot: null, loading: false, error: null, noProfile: false, offline: false, lastSync: null }
+  listeners.clear()
+  lastSyncListeners.clear()
+}
+
 let pollTimer: ReturnType<typeof setInterval> | null = null
 let pollIntervalMs = 0
 let activeSlug: string | null = null
 let inflight: Promise<void> | null = null
-// Number of mounted hooks driving the shared poller. Only the last one to
-// unmount stops it; this keeps polling alive while any view needs it and
-// prevents one component's cleanup from cancelling another's.
+// Number of mounted polling owners. Only the last one stops the shared timer.
 let pollSubscribers = 0
 
 const applySnapshot = (data: Snapshot): void => {
@@ -77,18 +86,23 @@ const doFetch = (): Promise<void> => {
   if (!activeSlug) return Promise.resolve()
   if (inflight) return inflight
 
+  const slug = activeSlug
   const promise = (async () => {
     try {
       const data = await apiSnapshot()
+      // Ignore stale responses after profile/polling context changed.
+      if (activeSlug !== slug) return
       applySnapshot(data)
-      void saveOfflineSnapshot(activeSlug, data)
+      void saveOfflineSnapshot(slug, data)
     } catch (err) {
-      const authError = authErrorMessage(err, activeSlug)
+      if (activeSlug !== slug) return
+      const authError = authErrorMessage(err, slug)
       if (authError) {
         setStore({ error: authError, offline: false, loading: false })
         return
       }
-      const cached = await loadOfflineSnapshot(activeSlug)
+      const cached = await loadOfflineSnapshot(slug)
+      if (activeSlug !== slug) return
       if (cached) {
         setStore({
           snapshot: cached,
@@ -106,18 +120,31 @@ const doFetch = (): Promise<void> => {
           loading: false,
         })
       }
-    } finally {
-      inflight = null
     }
-  })()
+  })().finally(() => {
+    // Don't clear an in-flight marker from a superseded request.
+    if (inflight === promise) inflight = null
+  })
 
   inflight = promise
   return promise
 }
 
-const startPolling = (slug: string, intervalSeconds: number): void => {
-  activeSlug = slug
+const stopPolling = (): void => {
+  if (pollTimer) {
+    clearInterval(pollTimer)
+    pollTimer = null
+  }
+  pollIntervalMs = 0
+  // Intentionally keep activeSlug/inflight so StrictMode remounts don't issue
+  // a duplicate snapshot request when data is already loaded/in flight.
+}
+
+const startPolling = (slug: string, intervalSeconds: number, force = false): void => {
   const intervalMs = Math.max(intervalSeconds, 10) * 1000
+  const slugChanged = activeSlug !== slug
+  activeSlug = slug
+
   // Reschedule when the interval changes; otherwise reuse the running timer.
   if (pollTimer && pollIntervalMs !== intervalMs) {
     clearInterval(pollTimer)
@@ -127,38 +154,48 @@ const startPolling = (slug: string, intervalSeconds: number): void => {
     pollIntervalMs = intervalMs
     pollTimer = setInterval(() => void doFetch(), intervalMs)
   }
+
   if (!current.snapshot) {
     setStore({ loading: true })
   }
-  void doFetch()
-}
 
-const stopPolling = (): void => {
-  if (pollTimer) {
-    clearInterval(pollTimer)
-    pollTimer = null
+  // Fetch when forced (manual refresh), when profile changed, or when there is
+  // no snapshot yet. This avoids duplicate fetches from read-only/remounting consumers.
+  if (force || slugChanged || !current.snapshot) {
+    void doFetch()
   }
-  pollIntervalMs = 0
-  activeSlug = null
-  inflight = null
 }
 
-export function useSnapshot(syncIntervalSeconds: number, refreshKey = 0, enabled = true): SnapshotState {
-  const subscribe = useCallback((callback: () => void) => {
-    listeners.add(callback)
-    return () => {
-      listeners.delete(callback)
-    }
-  }, [])
+const subscribe = (callback: () => void): (() => void) => {
+  listeners.add(callback)
+  return () => {
+    listeners.delete(callback)
+  }
+}
 
-  const getSnapshot = useCallback(() => current, [])
+const getSnapshot = (): StoreState => current
 
+/** Read-only access to the shared snapshot store. Does not fetch or poll. */
+export function useSnapshot(): SnapshotState {
+  return useSyncExternalStore(subscribe, getSnapshot)
+}
+
+/** @deprecated Use useSnapshot() for reads; use useSnapshotPolling() to own fetching. */
+export function useSnapshotState(): SnapshotState {
+  return useSnapshot()
+}
+
+/** Owns snapshot polling/fetch lifecycle. Mount once (e.g. App shell). */
+export function useSnapshotPolling(syncIntervalSeconds: number, refreshKey = 0, enabled = true): SnapshotState {
   const active = profileApi.active()
   const slug = active?.slug
+  const lastRefreshKey = useRef(refreshKey)
 
   useEffect(() => {
     const profiles = profileApi.list()
     const hasProfile = !!slug && profiles.some((p) => p.slug === slug)
+    const force = refreshKey !== lastRefreshKey.current
+    lastRefreshKey.current = refreshKey
 
     const onOnline = (): void => {
       void doFetch()
@@ -178,7 +215,7 @@ export function useSnapshot(syncIntervalSeconds: number, refreshKey = 0, enabled
 
     pollSubscribers += 1
     setStore({ noProfile: false })
-    startPolling(slug, syncIntervalSeconds)
+    startPolling(slug, syncIntervalSeconds, force)
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
 

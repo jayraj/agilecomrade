@@ -412,7 +412,7 @@ export default function AuthPage({ mode, onAuthed }: Props) {
                     disabled={busy || !authReady}
                     onClick={() => void runDemoLogin()}
                   >
-                    Try live demo
+                    Explore the demo
                   </button>
                   <p className="auth-demo-note">Explore a real demo workspace — no account or setup needed.</p>
                 </div>

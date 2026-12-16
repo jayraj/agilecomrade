@@ -185,7 +185,7 @@ export default function ProfileForm({
           <strong>Save</strong> securely saves the profile. Your Jira API token and LLM API key are encrypted at rest on the server. An access token is created and saved in this browser; the server stores only its SHA-256 hash.
         </p>
         <p>
-          AI analysis runs only when you explicitly click it (never automatic). See the{' '}
+          AI analysis runs only when you explicitly run it. Morning brief can also auto-generate on open if you enable it in the brief. See the{' '}
           <a href="/privacy.html" target="_blank" rel="noreferrer">Privacy Policy</a> to learn how
           your data is stored, used, and shared with the LLM during AI features.
         </p>

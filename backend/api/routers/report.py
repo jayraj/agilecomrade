@@ -2,6 +2,7 @@
 
 import copy
 import json
+import logging
 import re
 
 from fastapi import APIRouter, Request
@@ -9,6 +10,8 @@ from fastapi import APIRouter, Request
 from api.deps import _auth
 from prompt_privacy import deep_scrub_text, pseudonymize_assignee, restore_aliases
 from services.snapshot_service import _get_or_refresh_snapshot
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 _JIRA_KEY_RE = re.compile(r"\b[A-Z][A-Z0-9_]+-\d+\b")
@@ -437,12 +440,14 @@ Use supplied developer aliases as-is. For each priority action, copy evidence ex
 Facts:
 {json.dumps(facts, ensure_ascii=False, separators=(",", ":"), default=str)}
 """
+    agent = None
+    raw_text = ""
     try:
         from mitigation_agent import MitigationAgent
         agent = MitigationAgent(config)
         response = agent._generate_with_model(prompt)
-        text = (getattr(response, "text", None) or str(response) or "").strip()
-        parsed = _parse_ai_object(text)
+        raw_text = (getattr(response, "text", None) or str(response) or "").strip()
+        parsed = _parse_ai_object(raw_text)
         if (
             not isinstance(parsed, dict)
             or not isinstance(parsed.get("overall_health"), str)
@@ -475,6 +480,9 @@ Facts:
             "status": "ok",
             "source": "ai",
             "fallback_reason": None,
+            "ai_used": True,
+            "prompt": prompt,
+            "raw_response": raw_text,
             "overall_health": health,
             "risks": risks,
             "meeting_questions": meeting,
@@ -482,9 +490,12 @@ Facts:
             "priority_actions": _restore_text_fields(priority_actions, aliases),
             "closing": closing,
         }
+        if hasattr(agent, "get_model_info"):
+            result["llm"] = agent.get_model_info()
         result.update(_legacy_fields(health, risks, developer_questions))
         return _restore_text_fields(result, aliases)
     except Exception as exc:
+        logger.warning("DSM AI brief fell back to rule-based: %s", exc)
         result = _rule_based_brief(base)
         try:
             from mitigation_agent import MitigationAgent
@@ -494,4 +505,9 @@ Facts:
         if isinstance(exc, ValueError):
             reason = "invalid_response"
         result["fallback_reason"] = reason
+        result["ai_used"] = False
+        if agent is not None and hasattr(agent, "get_model_info"):
+            result["llm"] = agent.get_model_info()
+        result["prompt"] = prompt
+        result["raw_response"] = raw_text
         return result

@@ -120,6 +120,10 @@ export interface DsmAiBrief {
   status: string
   source?: string
   fallback_reason?: string | null
+  ai_used?: boolean
+  llm?: { provider: string; model: string; base_url?: string | null }
+  prompt?: string
+  raw_response?: string
   /** AI-generated four-section brief. */
   overall_health?: string
   risks?: string[]

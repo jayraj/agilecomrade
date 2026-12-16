@@ -12,8 +12,8 @@ interface RiskRadarProps {
 }
 
 export default function RiskRadar({ onSelectDetail, onOpenBrief }: RiskRadarProps) {
-  const { syncIntervalSeconds, refreshKey } = useSync()
-  const { snapshot, loading, error, noProfile } = useSnapshot(syncIntervalSeconds, refreshKey)
+  useSync()
+  const { snapshot, loading, error, noProfile } = useSnapshot()
 
   const radarData = snapshot?.radar_data ?? []
   const blockers = snapshot?.blockers ?? []

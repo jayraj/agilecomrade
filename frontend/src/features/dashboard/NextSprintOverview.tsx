@@ -11,8 +11,8 @@ interface NextSprintOverviewProps {
 }
 
 export default function NextSprintOverview({ onSelectDetail }: NextSprintOverviewProps) {
-  const { syncIntervalSeconds, refreshKey } = useSync()
-  const { snapshot, loading, error, noProfile } = useSnapshot(syncIntervalSeconds, refreshKey)
+  useSync()
+  const { snapshot, loading, error, noProfile } = useSnapshot()
   const projects = snapshot?.next_sprint_overview.projects ?? []
 
   if (noProfile) {

@@ -79,8 +79,8 @@ export interface SprintDetail {
 }
 
 export function useSprintDetail(kind: 'active' | 'future', sprintKey: string): SprintDetail {
-  const { syncIntervalSeconds, refreshKey } = useSync()
-  const { snapshot, loading, error, noProfile, offline } = useSnapshot(syncIntervalSeconds, refreshKey)
+  useSync()
+  const { snapshot, loading, error, noProfile, offline } = useSnapshot()
   const isFuture = kind === 'future'
 
   // The freshly generated plan takes precedence; otherwise fall back to the

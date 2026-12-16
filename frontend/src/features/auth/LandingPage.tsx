@@ -92,11 +92,8 @@ export default function LandingPage() {
               onClick={() => void handleDemo()}
               disabled={busy || !authReady}
             >
-              {busy ? 'Opening demo…' : 'Try live demo'}
+              {busy ? 'Opening demo…' : 'Explore the demo'}
             </button>
-            <Link to="/login" className="welcome-cta-tertiary">
-              Login
-            </Link>
           </div>
           {err && <p className="welcome-demo-error" role="status">{err}</p>}
 

@@ -8,7 +8,7 @@ import AppRoutes from './app/routes'
 import AppProviders from './app/providers'
 import { SYNC_INTERVAL_SECONDS } from './app/config'
 import { apiListMyProfiles, apiSyncNow, FEEDBACK_URL, profileApi } from './api'
-import { subscribeLastSync, useSnapshot } from './hooks/useSnapshot'
+import { subscribeLastSync, useSnapshotPolling } from './hooks/useSnapshot'
 import { formatLastSync } from './utils/format'
 import { ensureSession, fetchCurrentUser, getUserEmail, hasStoredSession, logout, supabaseAuthConfigured } from './auth/supabaseAuth'
 
@@ -77,7 +77,8 @@ export default function App() {
   // own sticky header, so the dashboard chrome stays hidden there too.
   const isGuestHome = location.pathname === '/' && !isAuthed
   const immersivePage = isGuestHome || ['/welcome', '/login', '/register'].includes(location.pathname)
-  const { offline } = useSnapshot(syncIntervalSeconds, refreshKey, !immersivePage)
+  // Single polling owner for the whole app (read-only consumers use useSnapshot()).
+  const { offline } = useSnapshotPolling(syncIntervalSeconds, refreshKey, !immersivePage)
 
   useEffect(() => {
     if (!supabaseAuthConfigured()) return

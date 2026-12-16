@@ -13,7 +13,7 @@ vi.mock('../utils/offlineCache', () => ({
   saveOfflineSnapshot: vi.fn(),
 }))
 
-import { useSnapshot } from './useSnapshot'
+import { useSnapshot, useSnapshotPolling, __resetSnapshotStoreForTests } from './useSnapshot'
 
 const snapshot = {
   last_sync: '2024-01-01T00:00:00Z',
@@ -31,8 +31,11 @@ const advance = async (ms: number): Promise<void> => {
   })
 }
 
-describe('useSnapshot polling lifecycle (B1)', () => {
+describe('snapshot polling lifecycle', () => {
   beforeEach(() => {
+    __resetSnapshotStoreForTests()
+    localStorage.clear()
+    sessionStorage.clear()
     apiSnapshotMock.mockReset()
     apiSnapshotMock.mockResolvedValue(snapshot)
     seedProfile()
@@ -43,23 +46,23 @@ describe('useSnapshot polling lifecycle (B1)', () => {
     vi.useRealTimers()
   })
 
-  it('fetches immediately on mount', async () => {
-    const { unmount } = renderHook(() => useSnapshot(10))
+  it('fetches once on mount', async () => {
+    const { unmount } = renderHook(() => useSnapshotPolling(10))
     await advance(0)
     expect(apiSnapshotMock).toHaveBeenCalledTimes(1)
     unmount()
   })
 
   it('keeps polling on the configured interval', async () => {
-    const { unmount } = renderHook(() => useSnapshot(10))
+    const { unmount } = renderHook(() => useSnapshotPolling(10))
     await advance(0)
     await advance(10_000)
     expect(apiSnapshotMock).toHaveBeenCalledTimes(2)
     unmount()
   })
 
-  it('stops polling once the last subscriber unmounts', async () => {
-    const { unmount } = renderHook(() => useSnapshot(10))
+  it('stops polling once the last polling owner unmounts', async () => {
+    const { unmount } = renderHook(() => useSnapshotPolling(10))
     await advance(0)
     const calls = apiSnapshotMock.mock.calls.length
     unmount()
@@ -67,40 +70,50 @@ describe('useSnapshot polling lifecycle (B1)', () => {
     expect(apiSnapshotMock.mock.calls.length).toBe(calls)
   })
 
-  it('keeps polling while another subscriber is still mounted', async () => {
-    const first = renderHook(() => useSnapshot(10))
-    const second = renderHook(() => useSnapshot(10))
+  it('does not fetch when only read-only consumers mount', async () => {
+    const owner = renderHook(() => useSnapshotPolling(10))
     await advance(0)
+    const calls = apiSnapshotMock.mock.calls.length
 
-    first.unmount()
-    const afterFirst = apiSnapshotMock.mock.calls.length
+    const reader = renderHook(() => useSnapshot())
+    await advance(0)
     await advance(10_000)
-    expect(apiSnapshotMock.mock.calls.length).toBe(afterFirst + 1)
 
-    second.unmount()
-    const afterSecond = apiSnapshotMock.mock.calls.length
-    await advance(30_000)
-    expect(apiSnapshotMock.mock.calls.length).toBe(afterSecond)
+    // one poll interval tick from owner, no extra fetch from reader
+    expect(apiSnapshotMock.mock.calls.length).toBe(calls + 1)
+
+    reader.unmount()
+    owner.unmount()
   })
 
-  it('reschedules the shared timer when a shorter interval subscribes', async () => {
-    const first = renderHook(() => useSnapshot(30))
+  it('does not double-fetch on remount when snapshot already exists', async () => {
+    const first = renderHook(() => useSnapshotPolling(10))
     await advance(0)
-
-    const second = renderHook(() => useSnapshot(10))
-    await advance(0)
-    const beforeTick = apiSnapshotMock.mock.calls.length
-
-    // At 10s the rescheduled timer fires once; a stacked 30s timer would not.
-    await advance(10_000)
-    expect(apiSnapshotMock.mock.calls.length).toBe(beforeTick + 1)
-
-    second.unmount()
+    expect(apiSnapshotMock).toHaveBeenCalledTimes(1)
     first.unmount()
+
+    const second = renderHook(() => useSnapshotPolling(10))
+    await advance(0)
+    expect(apiSnapshotMock).toHaveBeenCalledTimes(1)
+    second.unmount()
+  })
+
+  it('refetches when refreshKey changes', async () => {
+    const { rerender, unmount } = renderHook(
+      ({ refreshKey }) => useSnapshotPolling(10, refreshKey),
+      { initialProps: { refreshKey: 0 } },
+    )
+    await advance(0)
+    expect(apiSnapshotMock).toHaveBeenCalledTimes(1)
+
+    rerender({ refreshKey: 1 })
+    await advance(0)
+    expect(apiSnapshotMock).toHaveBeenCalledTimes(2)
+    unmount()
   })
 
   it('does not fetch or poll when disabled', async () => {
-    const { unmount } = renderHook(() => useSnapshot(10, 0, false))
+    const { unmount } = renderHook(() => useSnapshotPolling(10, 0, false))
     await advance(0)
     await advance(30_000)
     expect(apiSnapshotMock).toHaveBeenCalledTimes(0)
