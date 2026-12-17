@@ -98,7 +98,7 @@ export const apiGenerateFollowup = async (
 
 export const apiSetRiskDecision = async (
   riskId: string,
-  body: { status: RiskDecisionStatus; note?: string; owner?: string },
+  body: { status: RiskDecisionStatus; note?: string; owner?: string; follow_up_date?: string },
 ): Promise<{ status: string; risk_id: string; decision: RiskDecision }> =>
   (await api.post('/api/risk-decision', { risk_id: riskId, ...body })).data
 

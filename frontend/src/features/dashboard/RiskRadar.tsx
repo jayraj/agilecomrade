@@ -17,9 +17,11 @@ export default function RiskRadar({ onSelectDetail, onOpenBrief }: RiskRadarProp
 
   const radarData = snapshot?.radar_data ?? []
   const blockers = snapshot?.blockers ?? []
+  // Resolved/cleared risks stay in the Risk Register, but not on the active radar.
+  const activeBlockers = blockers.filter((b) => b.decision?.status !== 'resolved' && b.decision?.outcome !== 'cleared')
 
   const riskySprints = radarData.filter((r) => (r.risk_types?.length ?? 0) > 0 || (r.risk_score ?? 0) > 0)
-  const hasRisks = riskySprints.length > 0
+  const hasRisks = riskySprints.length > 0 || activeBlockers.length > 0
   const peakRisk = Math.max(0, ...riskySprints.map((r) => Math.round(r.risk_score ?? 0)))
 
   if (noProfile) {
@@ -95,7 +97,7 @@ export default function RiskRadar({ onSelectDetail, onOpenBrief }: RiskRadarProp
 
           <div className="sprint-card-grid">
             {radarData.map((risk) => {
-              const cardBlockers: Blocker[] = blockers.filter((b) => b.sprint_key === risk.sprint_key)
+              const cardBlockers: Blocker[] = activeBlockers.filter((b) => b.sprint_key === risk.sprint_key)
               return (
                 <SprintCard
                   key={risk.sprint_key}

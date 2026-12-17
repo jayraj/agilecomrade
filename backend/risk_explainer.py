@@ -551,6 +551,20 @@ def normalize_decision_status(status):
     return LEGACY_STATUS_MAP.get(status, status)
 
 
+def _normalize_follow_up_date(value) -> str:
+    if not isinstance(value, str):
+        return ""
+    v = value.strip()
+    if not v:
+        return ""
+    # Accept date-only YYYY-MM-DD; ignore invalid formats to avoid bad ledger state.
+    try:
+        datetime.strptime(v[:10], "%Y-%m-%d")
+    except ValueError:
+        return ""
+    return v[:10]
+
+
 def reconcile_decisions(risks: list[dict], risk_decisions: dict) -> dict:
     """Reconcile the persisted decision ledger against the current risk set.
 
@@ -566,6 +580,11 @@ def reconcile_decisions(risks: list[dict], risk_decisions: dict) -> dict:
     for rid, dec in risk_decisions.items():
         d = dict(dec or {})
         d["status"] = normalize_decision_status(d.get("status"))
+        follow_up_date = _normalize_follow_up_date(d.get("follow_up_date"))
+        if follow_up_date:
+            d["follow_up_date"] = follow_up_date
+        else:
+            d.pop("follow_up_date", None)
         if rid in current_ids:
             d["last_seen"] = now
         elif d.get("status") != "resolved" and not d.get("outcome"):

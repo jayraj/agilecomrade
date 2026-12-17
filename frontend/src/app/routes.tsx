@@ -2,6 +2,7 @@ import { Link, Navigate, Route, Routes, useParams } from 'react-router-dom'
 import DashboardHome from '../features/dashboard/DashboardHome'
 import SprintDetailPanel from '../features/sprint-detail/SprintDetailPanel'
 import Settings from '../features/settings/Settings'
+import RiskRegister from '../features/risk-register/RiskRegister'
 import LandingPage from '../features/auth/LandingPage'
 import AuthPage from '../features/auth/AuthPage'
 import NotFound from '../components/NotFound'
@@ -68,6 +69,7 @@ export default function AppRoutes({ hasProfile, isAuthed, authRequired, onSelect
 
       <Route path="/sprint/:sprintKey" element={gate ? <Navigate to="/login" replace /> : <ActiveSprintRoute />} />
       <Route path="/future/:projectKey" element={gate ? <Navigate to="/login" replace /> : <FutureSprintRoute />} />
+      <Route path="/risk-register" element={gate ? <Navigate to="/login" replace /> : <RiskRegister />} />
       <Route path="/settings" element={gate ? <Navigate to="/login" replace /> : <Settings onSelectProfile={onSelectProfile} />} />
       <Route path="*" element={<NotFound />} />
     </Routes>

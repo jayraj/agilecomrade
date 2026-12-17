@@ -46,6 +46,8 @@ export const subscribeLastSync = (listener: (lastSync: string | null) => void): 
   }
 }
 
+export const refreshSnapshot = (): Promise<void> => doFetch()
+
 /** Test-only reset to avoid cross-test module state leaks. */
 export const __resetSnapshotStoreForTests = (): void => {
   stopPolling()

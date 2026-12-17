@@ -11,7 +11,7 @@ from crypto import decrypt_strict
 from mitigation_agent import MitigationAgent
 from risk_components import now_utc
 from risk_engine import RiskEngine
-from risk_explainer import DECISION_STATUSES, explain_risk
+from risk_explainer import DECISION_STATUSES, explain_risk, _normalize_follow_up_date
 from services import store
 from services.snapshot_service import _get_or_refresh_snapshot
 
@@ -39,16 +39,27 @@ def set_risk_decision(request: Request, body: dict = None):
         return _error(f"risk_id and a valid status ({', '.join(DECISION_STATUSES)}) are required", 400)
 
     snapshot, _ = _get_or_refresh_snapshot(row, allow_stale=True)
-    if risk_id not in {r.get("risk_id") for r in snapshot.get("risks", [])}:
-        return _error("Risk not found in the current snapshot — it may have resolved or moved", 404)
-
     decisions = dict(snapshot.get("risk_decisions") or {})
-    decisions[risk_id] = {
+    known_ids = {r.get("risk_id") for r in snapshot.get("risks", [])} | set(decisions.keys())
+    if risk_id not in known_ids:
+        return _error("Risk not found in the current snapshot — it may have resolved or moved", 404)
+    existing = dict(decisions.get(risk_id) or {})
+    raw_follow_up = body.get("follow_up_date")
+    follow_up_date = _normalize_follow_up_date(raw_follow_up)
+    decision = {
         "status": status,
         "note": (body.get("note") or "").strip(),
         "owner": (body.get("owner") or "").strip(),
         "decided_at": now_utc().isoformat(),
     }
+    if follow_up_date:
+        decision["follow_up_date"] = follow_up_date
+    elif raw_follow_up == "":
+        # explicit clear
+        pass
+    elif existing.get("follow_up_date"):
+        decision["follow_up_date"] = existing.get("follow_up_date")
+    decisions[risk_id] = decision
 
     updated = {**snapshot, "risk_decisions": decisions}
     for risk in updated.get("risks", []):

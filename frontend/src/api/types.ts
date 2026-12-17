@@ -49,6 +49,8 @@ export interface RiskDecision {
   note?: string
   owner?: string
   decided_at?: string
+  /** Optional follow-up date set by a human in the RAID log (YYYY-MM-DD). */
+  follow_up_date?: string
   /** Auto-set when a decided risk is no longer detected (ledger bookkeeping). */
   outcome?: string
   resolved_at?: string

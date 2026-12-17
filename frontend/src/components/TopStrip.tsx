@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  ClipboardList,
   LogIn,
   LogOut,
   RefreshCw,
@@ -154,6 +155,15 @@ export default function TopStrip({
                 >
                   <SettingsIcon size={16} strokeWidth={2} />
                   Settings
+                </Link>
+                <Link
+                  to="/risk-register"
+                  className="strip-profile-item"
+                  role="menuitem"
+                  onClick={() => closeMenu()}
+                >
+                  <ClipboardList size={16} strokeWidth={2} />
+                  RAID log
                 </Link>
                 <button
                   type="button"

@@ -3585,6 +3585,15 @@ body {
   color: var(--color-error);
 }
 
+.brief-fallback-note--ok {
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.brief-fallback-note--ok svg {
+  color: #16a34a;
+}
+
 .brief-content {
   display: grid;
   gap: 14px;
@@ -4334,6 +4343,26 @@ body {
 .morning-brief-auto-toggle--footer {
   font-size: 10px;
   color: #64748b;
+}
+
+.morning-brief-auto-toggle--setup {
+  margin-top: 6px;
+  justify-content: center;
+}
+
+.morning-brief-auto-toggle.is-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.morning-brief-auto-toggle.is-disabled input {
+  cursor: not-allowed;
+}
+
+.morning-brief-regenerate-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
 }
 
 @media (max-width: 560px) {
@@ -5568,4 +5597,69 @@ body {
   .auth-subtitle {
     margin-bottom: 20px;
   }
+}
+
+/* ---------- RAID log / risk register ---------- */
+.risk-register-page { max-width: 100%; width: 100%; margin: 24px 0 40px; padding: 0 20px; box-sizing: border-box; }
+.risk-register-page .settings-title { margin-bottom: 4px; }
+.risk-register-top { margin-bottom: 14px; }
+.risk-register-head { margin-bottom: 14px; }
+.risk-register-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 14px 0 16px; }
+.risk-register-stat { background: var(--bg-surface); border: 1px solid var(--border-color); border-radius: var(--radius-md); padding: 12px 14px; }
+.risk-register-stat-value { display: block; font-size: 22px; font-weight: 700; color: var(--color-secondary-800); line-height: 1.1; }
+.risk-register-stat-label { display: block; margin-top: 4px; font-size: 11px; color: var(--color-neutral-500); }
+.risk-register-toolbar { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; margin-bottom: 14px; }
+.risk-register-filters { display: flex; gap: 8px; flex-wrap: wrap; }
+.risk-register-filter { display: inline-flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--border-color); border-radius: 999px; background: #fff; color: var(--color-neutral-600); font-size: 11px; font-weight: 600; cursor: pointer; }
+.risk-register-filter.is-active { border-color: var(--color-primary-300); background: var(--color-primary-50); color: var(--color-primary-700); }
+.risk-register-filter-count { font-size: 10px; color: inherit; opacity: 0.85; }
+.risk-register-search { display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: #fff; color: var(--color-neutral-500); }
+.risk-register-search input { border: none; outline: none; background: transparent; font-size: 12px; color: var(--color-secondary-800); min-width: 220px; }
+.risk-register-table-wrap { overflow-x: auto; border: 1px solid var(--border-color); border-radius: var(--radius-md); background: #fff; }
+.risk-register-table { width: max-content; min-width: 100%; border-collapse: collapse; table-layout: auto; }
+.risk-register-table th, .risk-register-table td { padding: 10px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border-color); font-size: 12px; white-space: nowrap; width: 1%; }
+.risk-register-table th { font-size: 10px; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: var(--color-neutral-500); background: var(--bg-surface); position: sticky; top: 0; z-index: 1; }
+.risk-register-table tr:last-child td { border-bottom: none; }
+.risk-register-table tr.is-cleared td { opacity: 0.82; }
+.risk-register-risk { display: flex; flex-direction: column; gap: 3px; }
+.risk-register-title { color: var(--color-secondary-800); font-weight: 600; line-height: 1.35; }
+.risk-register-type, .risk-register-issue, .risk-register-id { font-size: 10px; color: var(--color-neutral-500); }
+.risk-register-context { display: flex; flex-direction: column; gap: 3px; }
+.risk-register-desc { min-width: 260px; max-width: 420px; white-space: normal; width: auto; }
+.risk-register-sub { margin-top: 4px; font-size: 11px; line-height: 1.45; color: var(--color-neutral-600); white-space: normal; }
+.risk-register-response { min-width: 220px; max-width: 340px; white-space: normal; width: auto; }
+.risk-register-note { max-width: 260px; color: var(--color-neutral-600); }
+.risk-register-sev, .risk-register-status, .risk-register-raid { display: inline-flex; align-items: center; padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.risk-register-raid--risk { background: #fff7ed; color: #c2410c; }
+.risk-register-raid--assumption { background: #eff6ff; color: #1d4ed8; }
+.risk-register-raid--issue { background: #fef2f2; color: #b91c1c; }
+.risk-register-raid--dependency { background: #f5f3ff; color: #6d28d9; }
+.risk-register-sev--critical { background: #fef2f2; color: #b91c1c; }
+.risk-register-sev--high { background: #fffbeb; color: #b45309; }
+.risk-register-sev--medium { background: #fffbeb; color: #b45309; }
+.risk-register-sev--low { background: #ecfdf5; color: #047857; }
+.risk-register-status--pending { background: #f4f4f5; color: #52525b; }
+.risk-register-status--owned { background: #eff6ff; color: #1d4ed8; }
+.risk-register-status--accepted { background: #f5f3ff; color: #6d28d9; }
+.risk-register-status--mitigated { background: #ecfeff; color: #0e7490; }
+.risk-register-status--resolved { background: #ecfdf5; color: #047857; }
+.risk-register-actions { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 140px; }
+.risk-register-owner-cell { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.risk-register-action-btn { padding: 6px 10px; font-size: 11px; white-space: nowrap; }
+.risk-register-id-cell { white-space: nowrap; }
+.risk-register-due-cell { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.risk-register-followup { display: flex; flex-direction: column; gap: 4px; }
+.risk-register-date-input { border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 5px 8px; font-size: 11px; color: var(--color-secondary-800); background: #fff; }
+.risk-register-status-select { border: 1px solid var(--border-color); border-radius: 999px; padding: 5px 8px; font-size: 10px; font-weight: 700; background: #fff; color: var(--color-secondary-800); }
+.risk-register-link-action { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; color: var(--color-primary-700); text-decoration: none; font-weight: 600; }
+.risk-register-link-action:hover { text-decoration: underline; }
+.risk-register-draft { margin-top: 10px; padding: 10px; border: 1px solid var(--border-color); border-radius: var(--radius-sm); background: var(--bg-surface); }
+.risk-register-draft-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 10px; font-weight: 700; color: var(--color-secondary-700); text-transform: uppercase; }
+.risk-register-draft-text { margin: 0; white-space: pre-wrap; font-size: 11px; line-height: 1.5; color: var(--color-neutral-700); font-family: var(--font-body); }
+.register-btn { text-decoration: none; }
+@media (max-width: 800px) {
+  .risk-register-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .risk-register-search { width: 100%; }
+  .risk-register-search input { min-width: 0; width: 100%; }
+  .risk-register-page { padding: 0 12px; }
 }

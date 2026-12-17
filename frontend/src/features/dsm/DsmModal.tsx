@@ -40,11 +40,13 @@ function readCachedBrief(key: string): DsmAiBrief | null {
   }
 }
 
-function readAutoPref(key: string): boolean {
+function readBoolPref(key: string, defaultValue: boolean): boolean {
   try {
-    return localStorage.getItem(key) === '1'
+    const v = localStorage.getItem(key)
+    if (v === null) return defaultValue
+    return v === '1'
   } catch {
-    return false
+    return defaultValue
   }
 }
 
@@ -62,8 +64,8 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
   const autoPrefKey = `srr_dsm_auto_${profileSlug}`
 
   const [brief, setBrief] = useState<DsmAiBrief | null>(() => readCachedBrief(cacheKey))
-  const [autoGenerate, setAutoGenerate] = useState(() => readAutoPref(autoPrefKey))
-  const [loading, setLoading] = useState(() => readAutoPref(autoPrefKey)) // auto-on => generate fresh on open
+  const [autoGenerate, setAutoGenerate] = useState(() => readBoolPref(autoPrefKey, false))
+  const [loading, setLoading] = useState(() => readBoolPref(autoPrefKey, false)) // auto-on => generate fresh on open
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const inFlightRef = useRef(false)
@@ -90,7 +92,7 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
   }
 
   useEffect(() => {
-    // Auto-generate (opt-in): generate a fresh brief on every open.
+    // Auto-generate (opt-in): generate a fresh brief when popup opens.
     // Manual (default): never call AI on open; show cached brief if present, else the Generate action.
     if (autoGenerate) {
       void generateFresh()
@@ -199,7 +201,7 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
                 <Sparkles size={16} strokeWidth={2} />
                 Generate brief
               </button>
-              <p className="morning-brief-generate-note">AI runs only when you generate it. You can enable auto-generate after your first brief.</p>
+              <p className="morning-brief-generate-note">AI runs only when you generate it.</p>
             </div>
           )}
 
@@ -222,7 +224,17 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
             <div className="brief-fallback-note" role="status">
               <TriangleAlert size={15} strokeWidth={2} />
               <span>{fallbackNote} Showing the rule-based brief instead.</span>
-              <button type="button" className="copy-btn" onClick={() => void generateFresh()}>Try again</button>
+              <button type="button" className="copy-btn" onClick={() => void generateFresh()} disabled={loading}>
+                {loading ? 'Generating…' : 'Try again'}
+              </button>
+            </div>
+          )}
+
+          {structured?.isAi && !loading && !error && (
+            <div className="brief-fallback-note brief-fallback-note--ok" role="status">
+              <Sparkles size={15} strokeWidth={2} />
+              <span>AI brief generated from your current sprint data.</span>
+              <button type="button" className="copy-btn" onClick={() => void generateFresh()}>Regenerate</button>
             </div>
           )}
 
@@ -347,7 +359,7 @@ function SprintBriefDialog({ onClose }: { onClose: () => void }) {
                   checked={autoGenerate}
                   onChange={(e) => onToggleAuto(e.target.checked)}
                 />
-                <span>Auto-generate on open</span>
+                <span>Auto-generate brief on opening of popup</span>
               </label>
             )}
             <button type="button" className="morning-brief-primary" onClick={onClose}>Got it</button>
