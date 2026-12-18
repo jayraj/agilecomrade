@@ -13,7 +13,7 @@ export default defineConfig({
         name: 'Agile Comrade',
         short_name: 'Agile Comrade',
         description: 'Your sprint companion — risk radar, blockers and delivery health.',
-        theme_color: '#2563eb',
+        theme_color: '#4f46e5',
         background_color: '#f8fafc',
         display: 'standalone',
         orientation: 'portrait',
