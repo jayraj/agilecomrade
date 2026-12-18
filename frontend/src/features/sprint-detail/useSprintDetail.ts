@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useSnapshot } from '../../hooks/useSnapshot'
+import { refreshSnapshot, useSnapshot } from '../../hooks/useSnapshot'
 import { useSync } from '../../context/SyncContext'
 import {
   apiGenerateFollowup,
@@ -17,7 +17,7 @@ import {
   type RiskDecisionStatus,
   type Snapshot,
 } from '../../api'
-import { sprintDayLabel, draftToPlainText } from '../../utils/format'
+import { sprintDayLabel, draftToPlainText, riskOwner } from '../../utils/format'
 import { SEVERITY_RANK, severityFromScore } from '../../utils/severity'
 
 export interface SprintStat {
@@ -123,7 +123,12 @@ export function useSprintDetail(kind: 'active' | 'future', sprintKey: string): S
     isFuture
       ? futureRisks ?? []
       : sprintKey
-        ? (snapshot?.blockers ?? []).filter((b) => b.sprint_key === sprintKey)
+        ? (snapshot?.blockers ?? []).filter(
+            (b) =>
+              b.sprint_key === sprintKey &&
+              b.decision?.status !== 'resolved' &&
+              b.decision?.outcome !== 'cleared',
+          )
         : [],
   )
 
@@ -244,8 +249,15 @@ export function useSprintDetail(kind: 'active' | 'future', sprintKey: string): S
     if (!riskId) return
     setDecidingId(riskId)
     try {
-      const response = await apiSetRiskDecision(riskId, { status, note })
+      const response = await apiSetRiskDecision(riskId, {
+        status,
+        note,
+        owner: riskOwner(blocker.decision?.owner, blocker.assignee),
+      })
       setLocalDecisions((prev) => ({ ...prev, [riskId]: response.decision }))
+      // Refresh the shared snapshot so the RAID log (and vice versa) immediately
+      // reflects decisions recorded from sprint details.
+      await refreshSnapshot()
     } catch (e) {
       console.error('Error recording risk decision:', e)
     } finally {

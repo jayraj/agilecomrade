@@ -22,6 +22,8 @@ def index():
             "/api/profiles/{slug}",
             "/api/profiles/verify",
             "/api/risk-decision",
+            "/api/raid-items",
+            "/api/raid-export",
             "/api/test-config",
             "/api/snapshot",
             "/api/sync-now",

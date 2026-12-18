@@ -7,6 +7,11 @@ import type {
   NextSprintAnalysis,
   NextSprintIssue,
   ProfileConfig,
+  RaidDuplicateCandidate,
+  RaidExportRow,
+  RaidItem,
+  RaidItemCreateResponse,
+  RaidItemInput,
   RiskDecision,
   RiskDecisionStatus,
   Snapshot,
@@ -101,6 +106,26 @@ export const apiSetRiskDecision = async (
   body: { status: RiskDecisionStatus; note?: string; owner?: string; follow_up_date?: string },
 ): Promise<{ status: string; risk_id: string; decision: RiskDecision }> =>
   (await api.post('/api/risk-decision', { risk_id: riskId, ...body })).data
+
+export const apiCreateRaidItem = async (
+  body: RaidItemInput,
+): Promise<RaidItemCreateResponse> => (await api.post('/api/raid-items', body)).data
+
+export const apiUpdateRaidItem = async (
+  id: string,
+  body: Partial<RaidItemInput>,
+): Promise<{
+  status: 'updated' | 'possible_duplicate'
+  item?: RaidItem
+  candidates?: RaidDuplicateCandidate[]
+  message?: string
+}> => (await api.patch(`/api/raid-items/${encodeURIComponent(id)}`, body)).data
+
+export const apiDeleteRaidItem = async (id: string): Promise<{ status: string; id: string }> =>
+  (await api.delete(`/api/raid-items/${encodeURIComponent(id)}`)).data
+
+export const apiExportRaidExcel = async (rows: RaidExportRow[]): Promise<Blob> =>
+  (await api.post('/api/raid-export', { rows }, { responseType: 'blob', timeout: 30000 })).data
 
 export interface DsmDeveloperQuestions {
   developer: string

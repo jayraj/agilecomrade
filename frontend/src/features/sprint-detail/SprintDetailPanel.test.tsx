@@ -18,6 +18,7 @@ vi.mock('../../hooks/useSnapshot', () => ({
     noProfile: false,
     offline: false,
   }),
+  refreshSnapshot: vi.fn().mockResolvedValue(undefined),
 }))
 
 vi.mock('../../api', () => ({

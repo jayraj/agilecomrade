@@ -46,7 +46,13 @@ export const subscribeLastSync = (listener: (lastSync: string | null) => void): 
   }
 }
 
-export const refreshSnapshot = (): Promise<void> => doFetch()
+export const refreshSnapshot = async (): Promise<void> => {
+  // An explicit refresh after a decision/RAID mutation must not be swallowed by
+  // an in-flight poll that started before the mutation. Let that request settle,
+  // then fetch again so both screens see the new state immediately.
+  if (inflight) await inflight
+  return doFetch()
+}
 
 /** Test-only reset to avoid cross-test module state leaks. */
 export const __resetSnapshotStoreForTests = (): void => {

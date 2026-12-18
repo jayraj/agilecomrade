@@ -57,6 +57,76 @@ export interface RiskDecision {
   last_seen?: string
 }
 
+export type RaidKind = 'Risk' | 'Assumption' | 'Issue' | 'Dependency'
+
+export interface RaidItem {
+  id: string
+  raid_type: RaidKind
+  title: string
+  description?: string
+  sprint_key?: string
+  severity?: string
+  status: RiskDecisionStatus
+  response?: string
+  owner?: string
+  due_date?: string
+  jira_key?: string
+  linked_risk_id?: string
+  source?: 'manual' | 'linked'
+  created_at?: string
+  updated_at?: string
+  resolved_at?: string
+}
+
+export interface RaidDuplicateCandidate {
+  id: string
+  title: string
+  raid_type: RaidKind
+  sprint_key?: string
+  status?: string
+  source: 'detected' | 'manual'
+  risk_id?: string
+  jira_key?: string
+  similarity?: number
+}
+
+export interface RaidItemInput {
+  raid_type: RaidKind
+  title: string
+  description?: string
+  sprint_key?: string
+  severity?: string
+  status: RiskDecisionStatus
+  response?: string
+  owner?: string
+  due_date?: string
+  jira_key?: string
+  linked_risk_id?: string
+  allow_duplicate?: boolean
+}
+
+export interface RaidItemCreateResponse {
+  status: 'created' | 'linked' | 'possible_duplicate'
+  item?: RaidItem
+  duplicate_of?: RaidDuplicateCandidate
+  candidates?: RaidDuplicateCandidate[]
+  message?: string
+}
+
+export interface RaidExportRow {
+  raidId: string
+  sprintName: string
+  raid: RaidKind
+  titleText: string
+  severity: string
+  score: number | null
+  statusText: string
+  responseText: string
+  owner: string
+  dueDate: string
+  sprintRelease: string
+}
+
 export interface Blocker {
   type: string
   sprint_key?: string
@@ -238,6 +308,8 @@ export interface Snapshot {
   }
   /** Human risk decisions persisted across syncs, keyed by stable risk_id. */
   risk_decisions?: Record<string, RiskDecision>
+  /** Manual RAID log entries (readiness / standup risks) persisted with the profile. */
+  raid_items?: RaidItem[]
   /** Jira user's profile timezone (e.g. "Asia/Kolkata") — the source of truth
    * for all calendar-day math so dates match the Jira UI. */
   jira_timezone?: string

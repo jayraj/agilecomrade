@@ -98,6 +98,7 @@ def _refresh_snapshot_locked(row: dict, config: UserConfig):
     prev_snapshot = row.get("snapshot") or {}
     scope_meta = prev_snapshot.get("scope_meta") or {"baselines": {}, "history": {}}
     risk_decisions = prev_snapshot.get("risk_decisions") or {}
+    raid_items = prev_snapshot.get("raid_items") or []
 
     risk_engine = RiskEngine()
 
@@ -178,6 +179,9 @@ def _refresh_snapshot_locked(row: dict, config: UserConfig):
         jira_timezone=jira_timezone,
         risk_decisions=risk_decisions,
     )
+    # Manual RAID entries are user-authored records, not regenerated detection
+    # output, so carry them across every snapshot rebuild.
+    snapshot["raid_items"] = raid_items
 
     store.update_profile(row["slug"], {
         "snapshot": snapshot,

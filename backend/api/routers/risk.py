@@ -19,6 +19,16 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
+SCRUM_MASTER_OWNER = "Scrum Master"
+_OWNER_PLACEHOLDERS = {"", "unassigned", "none", "n/a", "-", "—"}
+
+
+def _clean_owner(value) -> str:
+    if not isinstance(value, str):
+        return ""
+    v = value.strip()
+    return "" if v.lower() in _OWNER_PLACEHOLDERS else v
+
 
 @router.post("/api/risk-decision")
 def set_risk_decision(request: Request, body: dict = None):
@@ -46,10 +56,23 @@ def set_risk_decision(request: Request, body: dict = None):
     existing = dict(decisions.get(risk_id) or {})
     raw_follow_up = body.get("follow_up_date")
     follow_up_date = _normalize_follow_up_date(raw_follow_up)
+
+    # Sprint-detail cards and the RAID log both patch the same ledger entry.
+    # Preserve fields a caller didn't send so a status click in one view never
+    # wipes an owner/follow-up date recorded in the other.
+    if "note" in body:
+        note = (body.get("note") or "").strip()
+    else:
+        note = existing.get("note") or ""
+    owner = _clean_owner(body.get("owner")) if "owner" in body else _clean_owner(existing.get("owner"))
+    if not owner:
+        risk = next((r for r in snapshot.get("risks", []) if r.get("risk_id") == risk_id), None)
+        owner = _clean_owner((risk or {}).get("assignee")) or SCRUM_MASTER_OWNER
+
     decision = {
         "status": status,
-        "note": (body.get("note") or "").strip(),
-        "owner": (body.get("owner") or "").strip(),
+        "note": note,
+        "owner": owner,
         "decided_at": now_utc().isoformat(),
     }
     if follow_up_date:

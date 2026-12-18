@@ -114,7 +114,7 @@ export default function RiskCardItem({
   const cause = splitConfidence(suspectedCause)
 
   const [pendingStatus, setPendingStatus] = useState<RiskDecisionStatus | null>(null)
-  const [note, setNote] = useState('')
+  const [note, setNote] = useState(() => blocker.decision?.note || '')
   const [noteVisible, setNoteVisible] = useState(false)
 
   const status = pendingStatus ?? blocker.decision?.status ?? 'pending'

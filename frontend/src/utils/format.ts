@@ -56,6 +56,23 @@ export const formatRiskType = (type: string): string => {
   return RISK_TYPE_META[type]?.label ?? type
 }
 
+// Owners in the RAID log should never be blank: prefer the recorded human
+// owner, then the ticket assignee, then the Scrum Master role.
+const OWNER_PLACEHOLDERS = new Set(['', 'unassigned', 'none', 'n/a', '-', '—'])
+
+export const cleanRiskOwner = (value?: string | null): string => {
+  const trimmed = (value || '').trim()
+  return OWNER_PLACEHOLDERS.has(trimmed.toLowerCase()) ? '' : trimmed
+}
+
+export const riskOwner = (...candidates: Array<string | null | undefined>): string => {
+  for (const candidate of candidates) {
+    const clean = cleanRiskOwner(candidate)
+    if (clean) return clean
+  }
+  return 'Scrum Master'
+}
+
 // The backend returns follow-up drafts as escaped text with only issue keys
 // wrapped in <a> anchors (see mitigation_agent.py:_linkify_issue_keys). We render
 // them as plain text (React escapes by default), so this flattens anchors to
