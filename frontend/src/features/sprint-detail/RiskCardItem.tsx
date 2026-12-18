@@ -258,7 +258,7 @@ export default function RiskCardItem({
                 </button>
               ))}
               {showRegister && (
-                <Link to="/risk-register" className="register-btn">
+                <Link to="/raid-log" className="register-btn">
                   <ClipboardList size={16} />
                   View RAID log
                 </Link>

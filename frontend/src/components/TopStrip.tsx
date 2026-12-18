@@ -157,7 +157,7 @@ export default function TopStrip({
                   Settings
                 </Link>
                 <Link
-                  to="/risk-register"
+                  to="/raid-log"
                   className="strip-profile-item"
                   role="menuitem"
                   onClick={() => closeMenu()}

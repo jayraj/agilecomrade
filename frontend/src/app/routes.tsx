@@ -69,7 +69,9 @@ export default function AppRoutes({ hasProfile, isAuthed, authRequired, onSelect
 
       <Route path="/sprint/:sprintKey" element={gate ? <Navigate to="/login" replace /> : <ActiveSprintRoute />} />
       <Route path="/future/:projectKey" element={gate ? <Navigate to="/login" replace /> : <FutureSprintRoute />} />
-      <Route path="/risk-register" element={gate ? <Navigate to="/login" replace /> : <RiskRegister />} />
+      <Route path="/raid-log" element={gate ? <Navigate to="/login" replace /> : <RiskRegister />} />
+      {/* Legacy alias so old bookmarks and links keep working. */}
+      <Route path="/risk-register" element={<Navigate to="/raid-log" replace />} />
       <Route path="/settings" element={gate ? <Navigate to="/login" replace /> : <Settings onSelectProfile={onSelectProfile} />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
