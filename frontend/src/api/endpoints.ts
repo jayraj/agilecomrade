@@ -165,8 +165,17 @@ export const apiDsmReportAi = async (): Promise<DsmAiBrief> =>
   (await api.post('/api/report/dsm/ai')).data
 
 
-export const apiListMyProfiles = async (): Promise<{ status: string; profiles: any[]; user?: { email?: string; id?: string }; warning?: string }> =>
+export const apiListMyProfiles = async (): Promise<{
+  status: string
+  profiles: ProfileConfig[]
+  active_profile_slug?: string | null
+  user?: { email?: string; id?: string }
+  warning?: string
+}> =>
   (await api.get('/api/profiles/mine/list')).data
+
+export const apiSetActiveProfile = async (slug: string): Promise<{ status: string; slug: string; persisted?: boolean }> =>
+  (await api.put('/api/profiles/mine/active', { slug })).data
 
 export const apiClaimProfile = async (slug: string): Promise<{ status: string; profile: any }> =>
   (await api.post(`/api/profiles/${encodeURIComponent(slug)}/claim`)).data

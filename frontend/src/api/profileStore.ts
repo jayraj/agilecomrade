@@ -6,6 +6,7 @@ export interface ProfileCred {
 
 const PROFILES_KEY = 'srr2_profiles'
 const ACTIVE_KEY = 'srr2_active_profile'
+const PREFERRED_PREFIX = 'srr2_preferred_profile:'
 
 export const profileApi = {
   list(): ProfileCred[] {
@@ -31,6 +32,31 @@ export const profileApi = {
       localStorage.setItem(ACTIVE_KEY, slug)
     } else {
       localStorage.removeItem(ACTIVE_KEY)
+    }
+  },
+
+  /** Last profile the signed-in account chose (scoped per Supabase user id). */
+  preferredActiveSlug(userKey: string | null | undefined): string | null {
+    const key = (userKey || '').trim()
+    if (!key) return null
+    try {
+      return localStorage.getItem(`${PREFERRED_PREFIX}${key}`)
+    } catch {
+      return null
+    }
+  },
+
+  setPreferredActiveSlug(userKey: string | null | undefined, slug: string | null) {
+    const key = (userKey || '').trim()
+    if (!key) return
+    try {
+      if (slug) {
+        localStorage.setItem(`${PREFERRED_PREFIX}${key}`, slug)
+      } else {
+        localStorage.removeItem(`${PREFERRED_PREFIX}${key}`)
+      }
+    } catch {
+      /* storage unavailable — selection still works for this session */
     }
   },
 

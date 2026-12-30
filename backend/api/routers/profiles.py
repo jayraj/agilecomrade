@@ -7,7 +7,7 @@ from urllib.parse import quote as urlquote
 
 from fastapi import APIRouter, Request
 
-from api.deps import _auth, _client_ip, _error, _supabase_user_from_bearer, rate_limit
+from api.deps import _auth, _client_ip, _error, _owns_profile, _supabase_user_from_bearer, rate_limit
 from config import UserConfig
 from crypto import decrypt_strict, encrypt, sha256_hex
 from jira_fetcher import JiraFetcher
@@ -123,7 +123,12 @@ def list_my_profiles(request: Request):
         rows = store.list_profiles_by_owner(user_id=user.get("id", ""), email=user.get("email", ""))
     except Exception as e:
         logger.error(f"List my profiles failed: {e}")
-        return {"status": "ok", "profiles": [], "warning": "Profile ownership is not configured in storage yet."}
+        return {
+            "status": "ok",
+            "profiles": [],
+            "active_profile_slug": None,
+            "warning": "Profile ownership is not configured in storage yet.",
+        }
     profiles = []
     for row in rows:
         try:
@@ -131,7 +136,42 @@ def list_my_profiles(request: Request):
             profiles.append(sanitized_config(row, config))
         except Exception:
             profiles.append({"slug": row.get("slug"), "jira_cloud_url": row.get("jira_cloud_url"), "project_keys": row.get("project_keys")})
-    return {"status": "ok", "profiles": profiles, "user": {"email": user.get("email"), "id": user.get("id")}}
+
+    # Only trust a saved preference that is still one of this user's profiles.
+    preferred = None
+    try:
+        candidate = store.get_active_profile(user.get("id", ""))
+        if candidate and any(p.get("slug") == candidate for p in profiles):
+            preferred = candidate
+    except Exception:
+        preferred = None
+
+    return {
+        "status": "ok",
+        "profiles": profiles,
+        "active_profile_slug": preferred,
+        "user": {"email": user.get("email"), "id": user.get("id")},
+    }
+
+
+@router.put("/api/profiles/mine/active")
+def set_my_active_profile(request: Request, body: dict):
+    """Remember which of the signed-in user's profiles they chose last."""
+    user = _supabase_user_from_bearer(request)
+    if not user:
+        return _error("Authentication required", 401)
+    slug = str((body or {}).get("slug") or "").strip().lower()
+    if not slug or not validate_slug(slug):
+        return _error("A valid profile slug is required", 400)
+    try:
+        row = store.get_profile(urlquote(slug, safe=""))
+    except Exception as e:
+        logger.error(f"Active profile lookup failed for {slug}: {e}")
+        return _error("Storage unavailable", 503)
+    if not row or not _owns_profile(row, user):
+        return _error("Profile not found", 404)
+    persisted = store.set_active_profile(user.get("id", ""), slug)
+    return {"status": "ok", "slug": slug, "persisted": bool(persisted)}
 
 
 @router.post("/api/profiles/{slug}/claim")

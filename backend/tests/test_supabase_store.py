@@ -70,3 +70,78 @@ def test_http_error_raises(monkeypatch) -> None:
         assert "HTTP 400" in str(exc)
     else:
         raise AssertionError("expected RuntimeError for a non-2xx response")
+
+
+def _sequence(monkeypatch, handler):
+    """Route fake requests by method/url; record every call in `seen`."""
+    seen = []
+
+    def fake_request(method, url, **kwargs):
+        seen.append({"method": method, "url": url, "kwargs": kwargs})
+        return handler(method, url, kwargs)
+
+    monkeypatch.setattr("supabase_store.requests.request", fake_request)
+    return seen
+
+
+def test_list_profiles_by_owner_orders_merges_and_dedupes(monkeypatch) -> None:
+    def handler(method, url, kwargs):
+        if "owner_user_id=eq.u1" in url:
+            return _Resp(text=json.dumps([
+                {"slug": "beta", "updated_at": "2026-01-03T00:00:00Z"},
+                {"slug": "alpha", "updated_at": "2026-01-01T00:00:00Z"},
+            ]))
+        if "owner_email=eq.me%40example.com" in url:
+            return _Resp(text=json.dumps([
+                {"slug": "gamma", "updated_at": "2026-01-02T00:00:00Z"},
+                {"slug": "alpha", "updated_at": "2026-01-01T00:00:00Z"},
+            ]))
+        raise AssertionError(f"unexpected URL {url}")
+
+    seen = _sequence(monkeypatch, handler)
+    rows = _store().list_profiles_by_owner("u1", "me@example.com")
+
+    assert [r["slug"] for r in rows] == ["beta", "gamma", "alpha"]
+    assert len(seen) == 2
+    assert all("order=updated_at.desc,created_at.desc,slug.asc" in call["url"] for call in seen)
+
+
+def test_list_profiles_by_owner_falls_back_to_email_when_id_has_no_rows(monkeypatch) -> None:
+    def handler(method, url, kwargs):
+        if "owner_user_id=" in url:
+            return _Resp(text="[]")
+        if "owner_email=" in url:
+            return _Resp(text=json.dumps([{"slug": "legacy", "created_at": "2026-01-01T00:00:00Z"}]))
+        raise AssertionError(f"unexpected URL {url}")
+
+    seen = _sequence(monkeypatch, handler)
+    rows = _store().list_profiles_by_owner("google-id", "me@example.com")
+
+    assert [r["slug"] for r in rows] == ["legacy"]
+    assert any("owner_email=" in call["url"] for call in seen)
+
+
+def test_active_profile_preference_roundtrip(monkeypatch) -> None:
+    def handler(method, url, kwargs):
+        if method == "GET":
+            return _Resp(text=json.dumps([{"active_profile_slug": "acme"}]))
+        return _Resp(text=json.dumps([{"user_id": "u1", "active_profile_slug": "acme"}]))
+
+    seen = _sequence(monkeypatch, handler)
+    store = _store()
+
+    assert store.get_active_profile("u1") == "acme"
+    assert store.set_active_profile("u1", "acme") is True
+
+    post = [call for call in seen if call["method"] == "POST"][0]
+    assert "user_preferences?on_conflict=user_id" in post["url"]
+    assert post["kwargs"]["json"]["user_id"] == "u1"
+    assert post["kwargs"]["json"]["active_profile_slug"] == "acme"
+    assert "resolution=merge-duplicates" in post["kwargs"]["headers"]["Prefer"]
+
+
+def test_active_profile_preference_fails_soft(monkeypatch) -> None:
+    _capture(monkeypatch, status_code=500, text="{}")
+    store = _store()
+    assert store.get_active_profile("u1") is None
+    assert store.set_active_profile("u1", "acme") is False

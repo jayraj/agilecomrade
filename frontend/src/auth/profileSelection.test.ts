@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ProfileConfig } from '../api'
+
+const { apiListMyProfiles } = vi.hoisted(() => ({
+  apiListMyProfiles: vi.fn(),
+}))
+
+vi.mock('../api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api')>()
+  return { ...actual, apiListMyProfiles }
+})
+
+import { profileApi } from '../api'
+import { rememberProfileChoice, resolveProfileForUser } from './profileSelection'
+
+const profile = (slug: string) =>
+  ({
+    slug,
+    jira_cloud_url: 'https://acme.atlassian.net',
+    jira_email: 'jira@example.com',
+    jira_projects: 'PFIN',
+    llm_provider: 'gemini',
+    llm_model: '',
+  }) as ProfileConfig
+
+const listed = (slugs: string[], active_profile_slug: string | null = null) => ({
+  status: 'ok',
+  profiles: slugs.map(profile),
+  active_profile_slug,
+})
+
+describe('resolveProfileForUser', () => {
+  beforeEach(() => {
+    apiListMyProfiles.mockReset()
+  })
+
+  it('keeps a stored profile that is still owned and remembers it for the account', async () => {
+    profileApi.setActiveSlug('beta')
+    apiListMyProfiles.mockResolvedValue(listed(['alpha', 'beta']))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res).toMatchObject({ slug: 'beta', needsChoice: false })
+    expect(profileApi.preferredActiveSlug('user-1')).toBe('beta')
+    expect(profileApi.list().some((p) => p.slug === 'beta')).toBe(true)
+  })
+
+  it('restores the account-scoped preferred profile on a fresh browser', async () => {
+    profileApi.setPreferredActiveSlug('user-1', 'gamma')
+    apiListMyProfiles.mockResolvedValue(listed(['alpha', 'beta', 'gamma']))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res.slug).toBe('gamma')
+    expect(profileApi.activeSlug()).toBe('gamma')
+  })
+
+  it('restores the server-saved preference across devices', async () => {
+    apiListMyProfiles.mockResolvedValue(listed(['alpha', 'beta'], 'beta'))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res.slug).toBe('beta')
+    expect(profileApi.activeSlug()).toBe('beta')
+  })
+
+  it('asks the user to choose instead of auto-loading an arbitrary profile', async () => {
+    profileApi.setActiveSlug('stale')
+    apiListMyProfiles.mockResolvedValue(listed(['alpha', 'beta', 'gamma']))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res.needsChoice).toBe(true)
+    expect(res.slug).toBeNull()
+    expect(res.profiles.map((p) => p.slug)).toEqual(['alpha', 'beta', 'gamma'])
+  })
+
+  it('auto-selects when the account owns exactly one profile', async () => {
+    apiListMyProfiles.mockResolvedValue(listed(['solo']))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res).toMatchObject({ slug: 'solo', needsChoice: false })
+    expect(profileApi.activeSlug()).toBe('solo')
+  })
+
+  it('keeps a legacy token-based profile when the account owns none', async () => {
+    profileApi.add({ slug: 'legacy', token: 'secret-token' })
+    profileApi.setActiveSlug('legacy')
+    apiListMyProfiles.mockResolvedValue(listed([]))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res).toMatchObject({ slug: 'legacy', needsChoice: false })
+  })
+
+  it('falls back to the stored active profile when the lookup fails', async () => {
+    profileApi.setActiveSlug('alpha')
+    apiListMyProfiles.mockRejectedValue(new Error('offline'))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res).toMatchObject({ slug: 'alpha', needsChoice: false })
+  })
+})
+
+describe('rememberProfileChoice', () => {
+  it('updates active and account-scoped preferred slugs', () => {
+    rememberProfileChoice('user-1', 'beta')
+    expect(profileApi.activeSlug()).toBe('beta')
+    expect(profileApi.preferredActiveSlug('user-1')).toBe('beta')
+    expect(profileApi.preferredActiveSlug('user-2')).toBeNull()
+  })
+})

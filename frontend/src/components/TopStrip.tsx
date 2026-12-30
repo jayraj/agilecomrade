@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
+  Check,
   ClipboardList,
   LogIn,
   LogOut,
@@ -21,6 +22,8 @@ interface TopStripProps {
   authConfigured?: boolean
   onLoginClick?: () => void
   onLogout?: () => void
+  profiles?: Array<{ slug: string }>
+  onSelectProfile?: (slug: string) => void
   showAppNav?: boolean
 }
 
@@ -34,6 +37,8 @@ export default function TopStrip({
   authConfigured,
   onLoginClick,
   onLogout,
+  profiles = [],
+  onSelectProfile,
   showAppNav = true,
 }: TopStripProps) {
   const [menuOpen, setMenuOpen] = useState(false)
@@ -165,6 +170,32 @@ export default function TopStrip({
                   <ClipboardList size={16} strokeWidth={2} />
                   RAID log
                 </Link>
+                {profiles.length > 1 && onSelectProfile && (
+                  <>
+                    <div className="strip-profile-divider" role="separator" />
+                    <span className="strip-profile-section-label">Switch profile</span>
+                    {profiles.map((profile) => {
+                      const selected = profile.slug === activeProfile
+                      return (
+                        <button
+                          key={profile.slug}
+                          type="button"
+                          className={`strip-profile-item${selected ? ' strip-profile-item--active' : ''}`}
+                          role="menuitemradio"
+                          aria-checked={selected}
+                          onClick={() => {
+                            closeMenu()
+                            onSelectProfile(profile.slug)
+                          }}
+                        >
+                          <span className="strip-profile-item-label">{profile.slug}</span>
+                          {selected && <Check size={14} strokeWidth={2} className="strip-profile-check" />}
+                        </button>
+                      )
+                    })}
+                  </>
+                )}
+                <div className="strip-profile-divider" role="separator" />
                 <button
                   type="button"
                   className="strip-profile-item strip-profile-item--danger"

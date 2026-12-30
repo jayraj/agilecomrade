@@ -1,6 +1,7 @@
 """Thin PostgREST client for the Supabase `profiles` table (service-role only)."""
 
 import logging
+from datetime import datetime, timezone
 from urllib.parse import quote as urlquote
 
 import requests
@@ -11,6 +12,7 @@ logger = logging.getLogger(__name__)
 
 TABLE = "profiles"
 OTP_TABLE = "auth_otps"
+PREFERENCES_TABLE = "user_preferences"
 
 
 class DuplicateProfileError(RuntimeError):
@@ -34,11 +36,11 @@ class SupabaseStore:
             "Content-Type": "application/json",
         }
 
-    def _request(self, method: str, path: str, **kwargs):
+    def _request(self, method: str, path: str, prefer: str | None = None, **kwargs):
         if not self.enabled:
             raise RuntimeError("Supabase not configured (SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY missing)")
         url = f"{self.base_url}/rest/v1/{path}"
-        headers = self._headers()
+        headers = self._headers(prefer or "return=representation")
         # Bodyless verbs (DELETE above all) must not advertise a JSON payload:
         # a Content-Type of application/json with an empty body is rejected by
         # some PostgREST versions as PGRST123 "Empty or invalid json".
@@ -104,23 +106,89 @@ class SupabaseStore:
         return self._request("DELETE", f"{TABLE}?slug=eq.{urlquote(slug, safe='')}")
 
     def list_profiles_by_owner(self, user_id: str = "", email: str = "") -> list[dict]:
-        """Best-effort owner lookup. Returns [] if owner columns are unavailable."""
+        """Best-effort owner lookup. Returns [] if owner columns are unavailable.
+
+        Rows are ordered newest-first with a deterministic slug tiebreaker, and
+        matches by user id and by email are merged so an account whose Supabase
+        user id changed (e.g. Google vs password identity) still sees the
+        profiles claimed under its email.
+        """
         user_id = (user_id or "").strip()
         email = (email or "").strip().lower()
         if not user_id and not email:
             return []
-        # Prefer user_id
+
+        order = "order=updated_at.desc,created_at.desc,slug.asc"
+        rows: list[dict] = []
+        seen: set[str] = set()
+
+        def collect(column: str, value: str) -> None:
+            try:
+                found = self._request(
+                    "GET",
+                    f"{TABLE}?{column}=eq.{urlquote(value, safe='')}&select=*&{order}",
+                ) or []
+            except Exception:
+                return
+            for row in found:
+                slug = str(row.get("slug") or "")
+                if slug and slug not in seen:
+                    seen.add(slug)
+                    rows.append(row)
+
         if user_id:
-            try:
-                return self._request("GET", f"{TABLE}?owner_user_id=eq.{urlquote(user_id, safe='')}&select=*") or []
-            except Exception:
-                pass
+            collect("owner_user_id", user_id)
         if email:
-            try:
-                return self._request("GET", f"{TABLE}?owner_email=eq.{urlquote(email, safe='')}&select=*") or []
-            except Exception:
-                return []
-        return []
+            collect("owner_email", email)
+
+        # Stable ordering even if PostgREST ignores the order clause (or in tests).
+        rows.sort(key=lambda row: str(row.get("slug") or ""))
+        rows.sort(
+            key=lambda row: str(row.get("updated_at") or row.get("created_at") or ""),
+            reverse=True,
+        )
+        return rows
+
+    # ------------------------------------------------------------------ #
+    # Per-user preferences (active profile choice)
+    # ------------------------------------------------------------------ #
+    def get_active_profile(self, user_id: str) -> str | None:
+        """Return the user's saved active profile slug, or None if unavailable."""
+        user_id = (user_id or "").strip()
+        if not user_id:
+            return None
+        try:
+            rows = self._request(
+                "GET",
+                f"{PREFERENCES_TABLE}?user_id=eq.{urlquote(user_id, safe='')}&select=active_profile_slug",
+            ) or []
+        except Exception:
+            return None
+        if not rows:
+            return None
+        return (rows[0].get("active_profile_slug") or "").strip() or None
+
+    def set_active_profile(self, user_id: str, slug: str) -> bool:
+        """Persist the user's active profile choice. Best-effort (False on failure)."""
+        user_id = (user_id or "").strip()
+        slug = (slug or "").strip()
+        if not user_id or not slug:
+            return False
+        try:
+            self._request(
+                "POST",
+                f"{PREFERENCES_TABLE}?on_conflict=user_id",
+                json={
+                    "user_id": user_id,
+                    "active_profile_slug": slug,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                },
+                prefer="resolution=merge-duplicates,return=representation",
+            )
+            return True
+        except Exception as e:
+            logger.warning("Saving active profile preference failed (ignored): %s", e)
+            return False
 
     # ------------------------------------------------------------------ #
     # App-owned email OTP (auth_otps table)

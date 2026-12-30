@@ -4,56 +4,21 @@ import { MessageSquare } from 'lucide-react'
 import TopStrip from './components/TopStrip'
 import DsmModal from './features/dsm/DsmModal'
 import DetailSidebar, { type DetailSelection } from './features/sprint-detail/DetailSidebar'
+import ProfileChooser from './features/auth/ProfileChooser'
 import AppRoutes from './app/routes'
 import AppProviders from './app/providers'
 import { SYNC_INTERVAL_SECONDS } from './app/config'
-import { apiListMyProfiles, apiSyncNow, FEEDBACK_URL, profileApi } from './api'
+import { apiSetActiveProfile, apiSyncNow, FEEDBACK_URL, profileApi, type ProfileConfig } from './api'
+import { resolveProfileForUser, rememberProfileChoice } from './auth/profileSelection'
 import { subscribeLastSync, useSnapshotPolling } from './hooks/useSnapshot'
 import { formatLastSync } from './utils/format'
 import { ensureSession, fetchCurrentUser, getUserEmail, hasStoredSession, logout, supabaseAuthConfigured } from './auth/supabaseAuth'
 
-/**
- * Pick the profile to use for the signed-in account. A stored profile stays
- * active when the server lists it as owned or it still has a local token;
- * otherwise adopt the first owned profile as a JWT-only credential.
- */
-async function resolveOwnedProfile(): Promise<string | null> {
-  const storedSlug = profileApi.activeSlug()
-  const localCred = storedSlug ? profileApi.list().find((p) => p.slug === storedSlug) ?? null : null
-  try {
-    const { profiles } = await apiListMyProfiles()
-    const owned = (profiles || [])
-      .map((p: any) => p.slug)
-      .filter((slug: unknown): slug is string => Boolean(slug))
-
-    if (storedSlug && (owned.includes(storedSlug) || localCred?.token)) {
-      if (owned.includes(storedSlug) && !localCred) {
-        profileApi.add({ slug: storedSlug, token: '', label: storedSlug })
-      }
-      return storedSlug
-    }
-
-    if (owned.length > 0) {
-      const first = owned[0]
-      if (!profileApi.list().some((p) => p.slug === first)) {
-        profileApi.add({ slug: first, token: '', label: first })
-      }
-      profileApi.setActiveSlug(first)
-      return first
-    }
-
-    // No owned profiles: keep a legacy token-based profile if one is stored.
-    if (localCred?.token) return storedSlug
-    profileApi.setActiveSlug(null)
-    return null
-  } catch {
-    // The ownership lookup is best-effort — fall back to the stored profile.
-    return storedSlug
-  }
-}
-
 export default function App() {
   const [activeProfile, setActiveProfile] = useState(() => profileApi.activeSlug())
+  const [ownedProfiles, setOwnedProfiles] = useState<ProfileConfig[]>([])
+  const [choosingProfile, setChoosingProfile] = useState(false)
+  const [userId, setUserId] = useState<string | null>(null)
   const [lastSync, setLastSync] = useState('Never')
   const [syncing, setSyncing] = useState(false)
   const [syncMessage, setSyncMessage] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null)
@@ -98,9 +63,13 @@ export default function App() {
       if (user?.email) {
         setUserEmail(user.email)
         setIsAuthed(true)
-        const slug = await resolveOwnedProfile()
+        const userKey = user.id || user.email
+        setUserId(userKey)
+        const resolution = await resolveProfileForUser(userKey)
         if (cancelled) return
-        setActiveProfile(slug)
+        setOwnedProfiles(resolution.profiles)
+        setActiveProfile(resolution.slug)
+        setChoosingProfile(resolution.needsChoice)
       } else {
         setUserEmail(null)
         setIsAuthed(false)
@@ -124,8 +93,19 @@ export default function App() {
   }, [syncMessage])
 
   const handleSelectProfile = (slug: string | null) => {
-    profileApi.setActiveSlug(slug)
+    if (slug) {
+      const userKey = userId || userEmail || ''
+      rememberProfileChoice(userKey, slug)
+      if (authRequired && isAuthed) {
+        void apiSetActiveProfile(slug).catch(() => {
+          /* server-side preference is best-effort; local choice still applies */
+        })
+      }
+    } else {
+      profileApi.setActiveSlug(null)
+    }
     setActiveProfile(slug)
+    setChoosingProfile(false)
     setRefreshKey((k) => k + 1)
   }
 
@@ -149,14 +129,29 @@ export default function App() {
     setIsAuthed(true)
     setSyncMessage({ kind: 'ok', text: 'Logged in successfully.' })
     setRefreshKey((k) => k + 1)
-    const slug = await resolveOwnedProfile()
-    setActiveProfile(slug)
+    const user = await fetchCurrentUser()
+    const userKey = user?.id || user?.email || email
+    setUserId(userKey)
+    const resolution = await resolveProfileForUser(userKey)
+    setOwnedProfiles(resolution.profiles)
+    setActiveProfile(resolution.slug)
+    setChoosingProfile(resolution.needsChoice)
     setProfileReady(true)
   }
 
   const doLogout = async () => {
+    const active = profileApi.active()
     await logout()
+    // Token-backed legacy profiles stay usable after logout; owned profiles are
+    // scoped to the signed-in account and must not leak into the next login.
+    if (!active?.token) {
+      profileApi.setActiveSlug(null)
+      setActiveProfile(null)
+    }
     setUserEmail(null)
+    setUserId(null)
+    setOwnedProfiles([])
+    setChoosingProfile(false)
     setIsAuthed(!supabaseAuthConfigured())
     setSyncMessage({ kind: 'ok', text: 'Logged out.' })
     navigate('/')
@@ -176,6 +171,8 @@ export default function App() {
           authConfigured={supabaseAuthConfigured()}
           onLoginClick={() => navigate('/login')}
           onLogout={() => void doLogout()}
+          profiles={ownedProfiles}
+          onSelectProfile={handleSelectProfile}
         />
       )}
 
@@ -194,7 +191,14 @@ export default function App() {
       <AppProviders syncIntervalSeconds={syncIntervalSeconds} refreshKey={refreshKey}>
         <div className="app-body">
           <main className="app-main">
-            {profileReady ? (
+            {choosingProfile && isAuthed ? (
+              <ProfileChooser
+                profiles={ownedProfiles}
+                email={userEmail}
+                onSelect={handleSelectProfile}
+                onLogout={() => void doLogout()}
+              />
+            ) : profileReady ? (
               <AppRoutes
                 hasProfile={!!activeProfile}
                 isAuthed={isAuthed}

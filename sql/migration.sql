@@ -142,6 +142,20 @@ create index if not exists profiles_owner_user_id_idx on public.profiles (owner_
 create index if not exists profiles_owner_email_idx on public.profiles (owner_email);
 
 -- ---------------------------------------------------------------------------
+-- Per-user preferences: remembers which owned profile the user last chose so
+-- signing in (including OAuth/Google on a fresh device) restores that profile
+-- instead of an arbitrary row. Backend-only like profiles (RLS on, no anon
+-- policies); the service role bypasses RLS. Missing table degrades gracefully.
+-- ---------------------------------------------------------------------------
+create table if not exists public.user_preferences (
+  user_id             text primary key,
+  active_profile_slug text null,
+  updated_at          timestamptz not null default now()
+);
+
+alter table public.user_preferences enable row level security;
+
+-- ---------------------------------------------------------------------------
 -- App-owned email OTP (login step-up / registration / password reset).
 -- Only a salted hash of the code is stored. Backend-only: RLS on, no anon
 -- policies (the service-role key bypasses RLS). Brevo delivers the codes;
