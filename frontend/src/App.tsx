@@ -140,14 +140,11 @@ export default function App() {
   }
 
   const doLogout = async () => {
-    const active = profileApi.active()
     await logout()
-    // Token-backed legacy profiles stay usable after logout; owned profiles are
-    // scoped to the signed-in account and must not leak into the next login.
-    if (!active?.token) {
-      profileApi.setActiveSlug(null)
-      setActiveProfile(null)
-    }
+    // Never keep an active profile across accounts, token-backed or not; the
+    // next login restores its own account-scoped preference.
+    profileApi.setActiveSlug(null)
+    setActiveProfile(null)
     setUserEmail(null)
     setUserId(null)
     setOwnedProfiles([])

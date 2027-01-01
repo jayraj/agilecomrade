@@ -11,7 +11,13 @@ import {
   profileApi,
 } from '../../api'
 import { clearOfflineSnapshot } from '../../utils/offlineCache'
+import { getSession } from '../../auth/supabaseAuth'
 import { EMPTY_FORM, isValidatedKey, validateForm, type FormState, type ValidatedKey } from './settingsForm'
+
+function currentAccountKey(): string | undefined {
+  const user = getSession()?.user
+  return user?.id || user?.email || undefined
+}
 
 export interface ProfileSettings {
   form: FormState
@@ -258,7 +264,7 @@ export const useProfileSettings = (
             })
             return
           }
-          profileApi.add({ slug: currentSlug, token: response.access_token })
+          profileApi.add({ slug: currentSlug, token: response.access_token, accountKey: currentAccountKey() })
           setMessage({
             kind: 'ok',
             text: `Profile '${currentSlug}' was missing on the server — recreated with a new access token.`,
@@ -277,7 +283,7 @@ export const useProfileSettings = (
           llm_api_key: form.llm_api_key,
           story_points_field: form.story_points_field,
         })
-        profileApi.add({ slug: form.slug, token: response.access_token })
+        profileApi.add({ slug: form.slug, token: response.access_token, accountKey: currentAccountKey() })
         profileApi.setActiveSlug(form.slug)
         onSelectProfile(form.slug)
         setCurrentSlug(form.slug)

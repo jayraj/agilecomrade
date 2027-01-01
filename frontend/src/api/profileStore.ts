@@ -2,6 +2,8 @@ export interface ProfileCred {
   slug: string
   token: string
   label?: string
+  /** Supabase account this local credential belongs to (blocks cross-account reuse). */
+  accountKey?: string
 }
 
 const PROFILES_KEY = 'srr2_profiles'
@@ -67,9 +69,30 @@ export const profileApi = {
   },
 
   add(cred: ProfileCred) {
+    const existing = this.list().find((p) => p.slug === cred.slug)
+    const next =
+      existing?.accountKey && cred.accountKey === undefined
+        ? { ...cred, accountKey: existing.accountKey }
+        : cred
     const list = this.list().filter((p) => p.slug !== cred.slug)
-    list.push(cred)
+    list.push(next)
     this.save(list)
+  },
+
+  /** Associate a local credential with an account (preserving any stored token). */
+  bind(slug: string, accountKey: string | null | undefined) {
+    const key = (accountKey || '').trim()
+    if (!slug || !key) return
+    const list = this.list()
+    const index = list.findIndex((p) => p.slug === slug)
+    if (index >= 0) {
+      if (list[index].accountKey === key) return
+      const next = list.slice()
+      next[index] = { ...list[index], accountKey: key }
+      this.save(next)
+    } else {
+      this.add({ slug, token: '', label: slug, accountKey: key })
+    }
   },
 
   remove(slug: string) {

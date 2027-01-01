@@ -84,7 +84,7 @@ describe('resolveProfileForUser', () => {
     expect(profileApi.activeSlug()).toBe('solo')
   })
 
-  it('keeps a legacy token-based profile when the account owns none', async () => {
+  it('keeps a legacy token-based profile when the account owns none and binds it', async () => {
     profileApi.add({ slug: 'legacy', token: 'secret-token' })
     profileApi.setActiveSlug('legacy')
     apiListMyProfiles.mockResolvedValue(listed([]))
@@ -92,6 +92,7 @@ describe('resolveProfileForUser', () => {
     const res = await resolveProfileForUser('user-1')
 
     expect(res).toMatchObject({ slug: 'legacy', needsChoice: false })
+    expect(profileApi.list().find((p) => p.slug === 'legacy')?.accountKey).toBe('user-1')
   })
 
   it('falls back to the stored active profile when the lookup fails', async () => {
@@ -102,13 +103,49 @@ describe('resolveProfileForUser', () => {
 
     expect(res).toMatchObject({ slug: 'alpha', needsChoice: false })
   })
+
+  it('never loads a previous account token profile when another user logs in', async () => {
+    profileApi.add({ slug: 'alpha', token: 'user-a-secret', accountKey: 'user-a' })
+    profileApi.setActiveSlug('alpha')
+    profileApi.setPreferredActiveSlug('user-a', 'alpha')
+    apiListMyProfiles.mockResolvedValue(listed(['beta']))
+
+    const res = await resolveProfileForUser('user-b')
+
+    expect(res).toMatchObject({ slug: 'beta', needsChoice: false })
+    expect(profileApi.activeSlug()).toBe('beta')
+  })
+
+  it('returns no profile instead of another account token profile when the user owns none', async () => {
+    profileApi.add({ slug: 'alpha', token: 'user-a-secret', accountKey: 'user-a' })
+    profileApi.setActiveSlug('alpha')
+    apiListMyProfiles.mockResolvedValue(listed([]))
+
+    const res = await resolveProfileForUser('user-b')
+
+    expect(res).toMatchObject({ slug: null, needsChoice: false })
+    expect(profileApi.activeSlug()).toBeNull()
+  })
+
+  it('restores a token profile bound to the same account after active slug is cleared', async () => {
+    profileApi.add({ slug: 'legacy', token: 'secret-token', accountKey: 'user-1' })
+    profileApi.setPreferredActiveSlug('user-1', 'legacy')
+    apiListMyProfiles.mockResolvedValue(listed([]))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res).toMatchObject({ slug: 'legacy', needsChoice: false })
+    expect(profileApi.activeSlug()).toBe('legacy')
+  })
 })
 
 describe('rememberProfileChoice', () => {
-  it('updates active and account-scoped preferred slugs', () => {
+  it('updates active and account-scoped preferred slugs and binds token creds', () => {
+    profileApi.add({ slug: 'beta', token: 'secret' })
     rememberProfileChoice('user-1', 'beta')
     expect(profileApi.activeSlug()).toBe('beta')
     expect(profileApi.preferredActiveSlug('user-1')).toBe('beta')
     expect(profileApi.preferredActiveSlug('user-2')).toBeNull()
+    expect(profileApi.list().find((p) => p.slug === 'beta')?.accountKey).toBe('user-1')
   })
 })
