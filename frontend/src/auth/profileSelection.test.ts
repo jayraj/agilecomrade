@@ -137,6 +137,63 @@ describe('resolveProfileForUser', () => {
     expect(res).toMatchObject({ slug: 'legacy', needsChoice: false })
     expect(profileApi.activeSlug()).toBe('legacy')
   })
+
+  it('restores a preferred legacy token profile even when the account owns another profile', async () => {
+    profileApi.add({ slug: 'chosen', token: 'secret-token' })
+    profileApi.setPreferredActiveSlug('user-1', 'chosen')
+    apiListMyProfiles.mockResolvedValue(listed(['default-profile']))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res).toMatchObject({ slug: 'chosen', needsChoice: false })
+    expect(profileApi.activeSlug()).toBe('chosen')
+    expect(profileApi.list().find((p) => p.slug === 'chosen')?.accountKey).toBe('user-1')
+  })
+
+  it('adopts a single local token profile when the account owns none and has no preference', async () => {
+    profileApi.add({ slug: 'legacy', token: 'secret-token' })
+    apiListMyProfiles.mockResolvedValue(listed([]))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res).toMatchObject({ slug: 'legacy', needsChoice: false })
+    expect(profileApi.activeSlug()).toBe('legacy')
+    expect(profileApi.preferredActiveSlug('user-1')).toBe('legacy')
+    expect(profileApi.list().find((p) => p.slug === 'legacy')?.accountKey).toBe('user-1')
+  })
+
+  it('asks the user to choose between several local token profiles instead of picking one', async () => {
+    profileApi.add({ slug: 'alpha', token: 'token-a' })
+    profileApi.add({ slug: 'beta', token: 'token-b' })
+    apiListMyProfiles.mockResolvedValue(listed([]))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res.needsChoice).toBe(true)
+    expect(res.slug).toBeNull()
+    expect(res.profiles.map((p) => p.slug)).toEqual(['alpha', 'beta'])
+    expect(profileApi.activeSlug()).toBeNull()
+  })
+
+  it('ignores local token profiles bound to a different account', async () => {
+    profileApi.add({ slug: 'other', token: 'user-a-secret', accountKey: 'user-a' })
+    apiListMyProfiles.mockResolvedValue(listed([]))
+
+    const res = await resolveProfileForUser('user-b')
+
+    expect(res).toMatchObject({ slug: null, needsChoice: false })
+    expect(res.profiles).toEqual([])
+  })
+
+  it('does not restore a different account token profile when the ownership lookup fails', async () => {
+    profileApi.add({ slug: 'alpha', token: 'user-a-secret', accountKey: 'user-a' })
+    profileApi.setActiveSlug('alpha')
+    apiListMyProfiles.mockRejectedValue(new Error('offline'))
+
+    const res = await resolveProfileForUser('user-b')
+
+    expect(res).toMatchObject({ slug: null, needsChoice: false })
+  })
 })
 
 describe('rememberProfileChoice', () => {

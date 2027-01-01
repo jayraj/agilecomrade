@@ -15,7 +15,9 @@ import { formatLastSync } from './utils/format'
 import { ensureSession, fetchCurrentUser, getUserEmail, hasStoredSession, logout, supabaseAuthConfigured } from './auth/supabaseAuth'
 
 export default function App() {
-  const [activeProfile, setActiveProfile] = useState(() => profileApi.activeSlug())
+  const [activeProfile, setActiveProfile] = useState(() =>
+    !supabaseAuthConfigured() || hasStoredSession() ? profileApi.activeSlug() : null,
+  )
   const [ownedProfiles, setOwnedProfiles] = useState<ProfileConfig[]>([])
   const [choosingProfile, setChoosingProfile] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
@@ -53,6 +55,13 @@ export default function App() {
       const session = await ensureSession()
       if (cancelled) return
       if (!session) {
+        // No signed-in account: drop any profile left from an expired session
+        // so the next login can never inherit another account's selection.
+        profileApi.setActiveSlug(null)
+        setActiveProfile(null)
+        setOwnedProfiles([])
+        setChoosingProfile(false)
+        setUserId(null)
         setUserEmail(null)
         setIsAuthed(false)
         setProfileReady(true)
@@ -62,7 +71,6 @@ export default function App() {
       if (cancelled) return
       if (user?.email) {
         setUserEmail(user.email)
-        setIsAuthed(true)
         const userKey = user.id || user.email
         setUserId(userKey)
         const resolution = await resolveProfileForUser(userKey)
@@ -70,7 +78,13 @@ export default function App() {
         setOwnedProfiles(resolution.profiles)
         setActiveProfile(resolution.slug)
         setChoosingProfile(resolution.needsChoice)
+        setIsAuthed(true)
       } else {
+        profileApi.setActiveSlug(null)
+        setActiveProfile(null)
+        setOwnedProfiles([])
+        setChoosingProfile(false)
+        setUserId(null)
         setUserEmail(null)
         setIsAuthed(false)
       }
@@ -125,18 +139,27 @@ export default function App() {
   }
 
   const onAuthed = async (email: string) => {
-    setUserEmail(email)
-    setIsAuthed(true)
-    setSyncMessage({ kind: 'ok', text: 'Logged in successfully.' })
-    setRefreshKey((k) => k + 1)
-    const user = await fetchCurrentUser()
-    const userKey = user?.id || user?.email || email
-    setUserId(userKey)
-    const resolution = await resolveProfileForUser(userKey)
-    setOwnedProfiles(resolution.profiles)
-    setActiveProfile(resolution.slug)
-    setChoosingProfile(resolution.needsChoice)
-    setProfileReady(true)
+    // Resolve the account's profile before marking the user signed in. Otherwise
+    // `/login` redirects to `/` while the profile list is still loading and the
+    // app flashes Settings or a profile left over from the previous account.
+    setChoosingProfile(false)
+    setActiveProfile(null)
+    setOwnedProfiles([])
+    try {
+      const user = await fetchCurrentUser()
+      const userKey = user?.id || user?.email || email
+      const resolution = await resolveProfileForUser(userKey)
+      setUserId(userKey)
+      setUserEmail(user?.email || email)
+      setOwnedProfiles(resolution.profiles)
+      setActiveProfile(resolution.slug)
+      setChoosingProfile(resolution.needsChoice)
+      setIsAuthed(true)
+      setSyncMessage({ kind: 'ok', text: 'Logged in successfully.' })
+      setRefreshKey((k) => k + 1)
+    } finally {
+      setProfileReady(true)
+    }
   }
 
   const doLogout = async () => {
@@ -149,6 +172,7 @@ export default function App() {
     setUserId(null)
     setOwnedProfiles([])
     setChoosingProfile(false)
+    setProfileReady(true)
     setIsAuthed(!supabaseAuthConfigured())
     setSyncMessage({ kind: 'ok', text: 'Logged out.' })
     navigate('/')

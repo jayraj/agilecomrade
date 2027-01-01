@@ -1,11 +1,11 @@
-import { apiListMyProfiles, profileApi, type ProfileConfig } from '../api'
+import { apiListMyProfiles, profileApi, type ProfileConfig, type ProfileCred } from '../api'
 
 export interface ProfileResolution {
   /** The profile to open, or null when the user must choose one. */
   slug: string | null
-  /** All profiles owned by the signed-in account (empty for token-only). */
+  /** All profiles available to the signed-in account (owned + local tokens). */
   profiles: ProfileConfig[]
-  /** True when the account owns several profiles and none was remembered. */
+  /** True when the account has several profiles and none was remembered. */
   needsChoice: boolean
 }
 
@@ -18,21 +18,40 @@ function activateOwnedProfile(slug: string, userKey: string) {
   profileApi.setActiveSlug(slug)
 }
 
+/** Token credentials that can safely be used by this account. Unbound
+ *  credentials come from pre-account browsers and are bound on first use. */
+function tokenUsableBy(cred: ProfileCred | null | undefined, userKey: string): cred is ProfileCred {
+  return Boolean(cred?.token && (!cred.accountKey || cred.accountKey === userKey))
+}
+
+function localProfile(cred: ProfileCred): ProfileConfig {
+  return {
+    slug: cred.slug,
+    jira_cloud_url: '',
+    jira_email: '',
+    jira_projects: cred.label && cred.label !== cred.slug ? cred.label : '',
+    llm_provider: '',
+    llm_model: '',
+  }
+}
+
 /**
  * Choose which profile to open for a signed-in account.
  *
  * Precedence:
  * 1. The active profile already stored in this browser (if still owned or backed
- *    by a local token).
- * 2. The profile remembered for this account locally, then on the server.
+ *    by a local token that is not bound to another account).
+ * 2. The profile remembered for this account locally (owned or a locally saved
+ *    token profile), then the server-saved preference (owned only).
  * 3. The only owned profile.
- * 4. With several owned profiles and no remembered choice, stop and ask the
- *    user instead of silently loading an arbitrary (e.g. last-saved) row.
- * 5. A legacy token-only profile when the account owns nothing.
+ * 4. With several profiles and no remembered choice, stop and ask the user
+ *    instead of silently loading an arbitrary (e.g. last-saved) row.
+ * 5. Locally configured token-only profiles when the account owns nothing.
  */
 export async function resolveProfileForUser(userKey: string): Promise<ProfileResolution> {
   const storedSlug = profileApi.activeSlug()
-  const localStored = storedSlug ? profileApi.list().find((p) => p.slug === storedSlug) ?? null : null
+  const creds = profileApi.list()
+  const localStored = storedSlug ? creds.find((p) => p.slug === storedSlug) ?? null : null
 
   let profiles: ProfileConfig[]
   let serverPreferred: string | null
@@ -43,7 +62,11 @@ export async function resolveProfileForUser(userKey: string): Promise<ProfileRes
     )
     serverPreferred = data.active_profile_slug || null
   } catch {
-    // Ownership lookup is best-effort — fall back to whatever this browser has.
+    // Ownership lookup failed. Never fall back to a local token that belongs
+    // to a different signed-in account.
+    if (localStored?.token && localStored.accountKey && localStored.accountKey !== userKey) {
+      return { slug: null, profiles: [], needsChoice: false }
+    }
     return { slug: storedSlug, profiles: [], needsChoice: false }
   }
 
@@ -56,26 +79,19 @@ export async function resolveProfileForUser(userKey: string): Promise<ProfileRes
     return { slug: storedSlug, profiles, needsChoice: false }
   }
 
-  // Token-backed profiles are only eligible for the account they are bound to.
-  if (storedSlug && localStored?.token && localStored.accountKey === userKey) {
-    return { slug: storedSlug, profiles, needsChoice: false }
-  }
-
-  // One-time legacy migration: an unbound token profile may only be adopted
-  // when the account owns no profiles at all, then it is bound to this account.
-  if (
-    storedSlug &&
-    localStored?.token &&
-    !localStored.accountKey &&
-    profiles.length === 0
-  ) {
+  // A stored token profile is eligible when it is bound to this account, or is
+  // an unbound legacy credential from before account ownership was recorded.
+  if (storedSlug && localStored?.token && !localStored.accountKey) {
     profileApi.bind(storedSlug, userKey)
     profileApi.setPreferredActiveSlug(userKey, storedSlug)
     return { slug: storedSlug, profiles, needsChoice: false }
   }
+  if (storedSlug && localStored?.token && localStored.accountKey === userKey) {
+    return { slug: storedSlug, profiles, needsChoice: false }
+  }
 
-  // 2. Account-scoped local preference (owned profile or a profile token bound
-  //    to this same account), then the server-saved preference (owned only).
+  // 2. Account-scoped local preference (owned profile or a profile token saved
+  //    for this same account), then the server-saved preference (owned only).
   const localPreferred = profileApi.preferredActiveSlug(userKey)
   if (localPreferred && owned.has(localPreferred)) {
     activateOwnedProfile(localPreferred, userKey)
@@ -83,8 +99,11 @@ export async function resolveProfileForUser(userKey: string): Promise<ProfileRes
     return { slug: localPreferred, profiles, needsChoice: false }
   }
   if (localPreferred) {
-    const cred = profileApi.list().find((p) => p.slug === localPreferred)
-    if (cred?.token && cred.accountKey === userKey) {
+    const cred = creds.find((p) => p.slug === localPreferred)
+    if (tokenUsableBy(cred, userKey)) {
+      // A preferred key is scoped to this user key, so an unbound legacy token
+      // remembered here can safely be attributed to this account now.
+      ensureLocalCredential(localPreferred, userKey)
       profileApi.setActiveSlug(localPreferred)
       return { slug: localPreferred, profiles, needsChoice: false }
     }
@@ -108,6 +127,27 @@ export async function resolveProfileForUser(userKey: string): Promise<ProfileRes
   if (profiles.length > 1) {
     profileApi.setActiveSlug(null)
     return { slug: null, profiles, needsChoice: true }
+  }
+
+  // 5. The account owns no server profiles. Fall back to locally saved token
+  //    profiles that are not bound to a different account.
+  const localTokens = creds.filter(
+    (cred) => Boolean(cred.slug && cred.token) && (!cred.accountKey || cred.accountKey === userKey),
+  )
+  if (localTokens.length === 1) {
+    const only = localTokens[0]
+    ensureLocalCredential(only.slug, userKey)
+    profileApi.setActiveSlug(only.slug)
+    profileApi.setPreferredActiveSlug(userKey, only.slug)
+    return { slug: only.slug, profiles: [localProfile(only)], needsChoice: false }
+  }
+  if (localTokens.length > 1) {
+    profileApi.setActiveSlug(null)
+    return {
+      slug: null,
+      profiles: localTokens.map(localProfile),
+      needsChoice: true,
+    }
   }
 
   profileApi.setActiveSlug(null)
