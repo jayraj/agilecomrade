@@ -68,8 +68,13 @@ export const profileApi = {
     return this.list().find((p) => p.slug === slug) || { slug, token: '' }
   },
 
-  add(cred: ProfileCred) {
+  add(cred: ProfileCred): boolean {
     const existing = this.list().find((p) => p.slug === cred.slug)
+    // A local credential bound to another account is never silently reused or
+    // re-assigned by this account.
+    if (existing?.accountKey && cred.accountKey && existing.accountKey !== cred.accountKey) {
+      return false
+    }
     const next =
       existing?.accountKey && cred.accountKey === undefined
         ? { ...cred, accountKey: existing.accountKey }
@@ -77,22 +82,25 @@ export const profileApi = {
     const list = this.list().filter((p) => p.slug !== cred.slug)
     list.push(next)
     this.save(list)
+    return true
   },
 
-  /** Associate a local credential with an account (preserving any stored token). */
-  bind(slug: string, accountKey: string | null | undefined) {
+  /** Associate a local credential with an account (preserving any stored token).
+   *  Refuses to move a credential already bound to a different account. */
+  bind(slug: string, accountKey: string | null | undefined): boolean {
     const key = (accountKey || '').trim()
-    if (!slug || !key) return
+    if (!slug || !key) return false
     const list = this.list()
     const index = list.findIndex((p) => p.slug === slug)
     if (index >= 0) {
-      if (list[index].accountKey === key) return
+      if (list[index].accountKey === key) return true
+      if (list[index].accountKey) return false
       const next = list.slice()
       next[index] = { ...list[index], accountKey: key }
       this.save(next)
-    } else {
-      this.add({ slug, token: '', label: slug, accountKey: key })
+      return true
     }
+    return this.add({ slug, token: '', label: slug, accountKey: key })
   },
 
   remove(slug: string) {

@@ -7,11 +7,15 @@ import LandingPage from '../features/auth/LandingPage'
 import AuthPage from '../features/auth/AuthPage'
 import NotFound from '../components/NotFound'
 import type { DetailSelection } from '../features/sprint-detail/DetailSidebar'
+import type { ProfileConfig } from '../api'
 
 interface AppRoutesProps {
+  activeProfile: string | null
   hasProfile: boolean
   isAuthed: boolean
   authRequired: boolean
+  claimableProfiles?: ProfileConfig[]
+  onClaimProfile?: (slug: string) => void | Promise<void>
   onSelectDetail: (selection: DetailSelection) => void
   onSelectProfile: (slug: string | null) => void
   onAuthed: (email: string) => Promise<void>
@@ -45,7 +49,7 @@ function EmptyProfileState() {
   )
 }
 
-export default function AppRoutes({ hasProfile, isAuthed, authRequired, onSelectDetail, onSelectProfile, onAuthed, onOpenBrief }: AppRoutesProps) {
+export default function AppRoutes({ activeProfile, hasProfile, isAuthed, authRequired, claimableProfiles = [], onClaimProfile, onSelectDetail, onSelectProfile, onAuthed, onOpenBrief }: AppRoutesProps) {
   const gate = authRequired && !isAuthed
 
   // `/` is the home page: guests see the landing page, signed-in users land on
@@ -72,7 +76,21 @@ export default function AppRoutes({ hasProfile, isAuthed, authRequired, onSelect
       <Route path="/raid-log" element={gate ? <Navigate to="/login" replace /> : <RiskRegister />} />
       {/* Legacy alias so old bookmarks and links keep working. */}
       <Route path="/risk-register" element={<Navigate to="/raid-log" replace />} />
-      <Route path="/settings" element={gate ? <Navigate to="/login" replace /> : <Settings onSelectProfile={onSelectProfile} />} />
+      <Route
+        path="/settings"
+        element={
+          gate ? (
+            <Navigate to="/login" replace />
+          ) : (
+            <Settings
+              key={activeProfile ?? 'no-profile'}
+              onSelectProfile={onSelectProfile}
+              claimableProfiles={claimableProfiles}
+              onClaimProfile={onClaimProfile}
+            />
+          )
+        }
+      />
       <Route path="*" element={<NotFound />} />
     </Routes>
   )

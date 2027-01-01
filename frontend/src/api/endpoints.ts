@@ -169,7 +169,7 @@ export const apiListMyProfiles = async (): Promise<{
   status: string
   profiles: ProfileConfig[]
   active_profile_slug?: string | null
-  user?: { email?: string; id?: string }
+  user?: { email?: string; id?: string; is_demo?: boolean }
   warning?: string
 }> =>
   (await api.get('/api/profiles/mine/list')).data
@@ -177,5 +177,13 @@ export const apiListMyProfiles = async (): Promise<{
 export const apiSetActiveProfile = async (slug: string): Promise<{ status: string; slug: string; persisted?: boolean }> =>
   (await api.put('/api/profiles/mine/active', { slug })).data
 
-export const apiClaimProfile = async (slug: string): Promise<{ status: string; profile: any }> =>
-  (await api.post(`/api/profiles/${encodeURIComponent(slug)}/claim`)).data
+export const apiClaimProfile = async (
+  slug: string,
+  accessToken?: string,
+): Promise<{ status: string; profile: any }> =>
+  (
+    await api.post(
+      `/api/profiles/${encodeURIComponent(slug)}/claim`,
+      accessToken ? { access_token: accessToken } : {},
+    )
+  ).data

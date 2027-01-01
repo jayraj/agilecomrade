@@ -162,11 +162,28 @@ class SupabaseStore:
                 "GET",
                 f"{PREFERENCES_TABLE}?user_id=eq.{urlquote(user_id, safe='')}&select=active_profile_slug",
             ) or []
+            if rows:
+                return (rows[0].get("active_profile_slug") or "").strip() or None
+            return None
+        except Exception:
+            pass
+        # Fallback for deployments where the optional user_preferences table
+        # has not been migrated yet: use the shared kv_store table instead.
+        try:
+            rows = self._request(
+                "GET",
+                f"kv_store?bucket=eq.user_preferences&key=eq.{urlquote(user_id, safe='')}&select=value",
+            ) or []
         except Exception:
             return None
         if not rows:
             return None
-        return (rows[0].get("active_profile_slug") or "").strip() or None
+        value = rows[0].get("value")
+        if isinstance(value, dict):
+            return str(value.get("active_profile_slug") or "").strip() or None
+        if isinstance(value, str):
+            return value.strip() or None
+        return None
 
     def set_active_profile(self, user_id: str, slug: str) -> bool:
         """Persist the user's active profile choice. Best-effort (False on failure)."""
@@ -174,6 +191,7 @@ class SupabaseStore:
         slug = (slug or "").strip()
         if not user_id or not slug:
             return False
+        now = datetime.now(timezone.utc).isoformat()
         try:
             self._request(
                 "POST",
@@ -181,7 +199,22 @@ class SupabaseStore:
                 json={
                     "user_id": user_id,
                     "active_profile_slug": slug,
-                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                    "updated_at": now,
+                },
+                prefer="resolution=merge-duplicates,return=representation",
+            )
+            return True
+        except Exception:
+            pass
+        try:
+            self._request(
+                "POST",
+                "kv_store?on_conflict=bucket,key",
+                json={
+                    "bucket": "user_preferences",
+                    "key": user_id,
+                    "value": {"active_profile_slug": slug},
+                    "updated_at": now,
                 },
                 prefer="resolution=merge-duplicates,return=representation",
             )

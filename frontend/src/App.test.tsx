@@ -124,7 +124,7 @@ describe('App login profile resolution', () => {
     expect(profileApi.activeSlug()).toBe('beta')
   })
 
-  it('restores the chosen legacy token profile instead of the owned default', async () => {
+  it('opens the owned profile instead of adopting an unclaimed local profile', async () => {
     profileApi.add({ slug: 'chosen', token: 'secret-token' })
     profileApi.setPreferredActiveSlug('u1', 'chosen')
     apiListMyProfiles.mockResolvedValue({
@@ -137,7 +137,8 @@ describe('App login profile resolution', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Mock login' }))
 
     expect(await screen.findByText('dashboard')).toBeTruthy()
-    expect(profileApi.activeSlug()).toBe('chosen')
+    expect(profileApi.activeSlug()).toBe('default-profile')
     expect(screen.queryByText('settings-screen')).toBeNull()
+    expect(profileApi.list().find((p) => p.slug === 'chosen')?.accountKey).toBeUndefined()
   })
 })

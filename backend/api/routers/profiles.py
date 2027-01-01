@@ -8,7 +8,7 @@ from urllib.parse import quote as urlquote
 from fastapi import APIRouter, Request
 
 from api.deps import _auth, _client_ip, _error, _owns_profile, _supabase_user_from_bearer, rate_limit
-from config import UserConfig
+from config import UserConfig, settings
 from crypto import decrypt_strict, encrypt, sha256_hex
 from jira_fetcher import JiraFetcher
 from mitigation_agent import MitigationAgent
@@ -129,6 +129,34 @@ def list_my_profiles(request: Request):
             "active_profile_slug": None,
             "warning": "Profile ownership is not configured in storage yet.",
         }
+    user_id = user.get("id", "") or ""
+    user_email = (user.get("email") or "").strip().lower()
+    demo_email = (settings.demo_user_email or "").strip().lower()
+    is_demo = bool(demo_email and user_email == demo_email)
+
+    # Backfill the stable user id on rows that were pre-assigned by email (and
+    # vice versa) now that this user has proven ownership by signing in.
+    for row in rows:
+        slug = str(row.get("slug") or "").strip()
+        if not slug:
+            continue
+        row_uid = (row.get("owner_user_id") or "").strip()
+        row_email = (row.get("owner_email") or "").strip().lower()
+        patch = {}
+        if not row_uid and user_id and row_email and row_email == user_email:
+            patch["owner_user_id"] = user_id
+        if not row_email and user_email and row_uid and row_uid == user_id:
+            patch["owner_email"] = user_email
+        if patch:
+            try:
+                updated = store.update_profile(slug, patch)
+                if updated:
+                    row.update(updated)
+                else:
+                    row.update(patch)
+            except Exception as e:
+                logger.warning("Owner backfill failed for %s (ignored): %s", slug, e)
+
     profiles = []
     for row in rows:
         try:
@@ -140,7 +168,7 @@ def list_my_profiles(request: Request):
     # Only trust a saved preference that is still one of this user's profiles.
     preferred = None
     try:
-        candidate = store.get_active_profile(user.get("id", ""))
+        candidate = store.get_active_profile(user_id)
         if candidate and any(p.get("slug") == candidate for p in profiles):
             preferred = candidate
     except Exception:
@@ -150,7 +178,7 @@ def list_my_profiles(request: Request):
         "status": "ok",
         "profiles": profiles,
         "active_profile_slug": preferred,
-        "user": {"email": user.get("email"), "id": user.get("id")},
+        "user": {"email": user.get("email"), "id": user_id, "is_demo": is_demo},
     }
 
 
@@ -175,23 +203,65 @@ def set_my_active_profile(request: Request, body: dict):
 
 
 @router.post("/api/profiles/{slug}/claim")
-def claim_profile(slug: str, request: Request):
-    """Link a logged-in Supabase user to an existing profile (requires profile token once)."""
+def claim_profile(slug: str, request: Request, body: dict | None = None):
+    """Claim an unowned profile for the signed-in account (profile token required once).
+
+    A profile can only be claimed while it has no owner; an existing owner is
+    never replaced. Rows pre-assigned by email can be finalized by the matching
+    account without needing the old token.
+    """
+    body = body or {}
     user = _supabase_user_from_bearer(request)
     if not user:
         return _error("Login required before claiming a profile", 401)
-    row, error = _auth(request)  # must prove access via token (or already owner)
-    if error:
-        return error
-    if row.get("slug") != slug:
-        return _error("Profile mismatch", 403)
+    if not validate_slug(slug):
+        return _error("A valid profile slug is required", 400)
     try:
-        updated = store.update_profile(slug, {"owner_user_id": user.get("id"), "owner_email": user.get("email")})
-    except RuntimeError as e:
-        logger.error(f"Claim profile failed: {e}")
-        return _error("Could not save profile ownership. Ensure profiles table has owner_user_id/owner_email columns.", 500)
+        row = store.get_profile(urlquote(slug, safe=""))
+    except Exception as e:
+        logger.error(f"Claim lookup failed for {slug}: {e}")
+        return _error("Storage unavailable", 503)
+    if not row:
+        return _error("Invalid credentials", 401)
+
+    email = (user.get("email") or "").strip().lower()
+    user_id = (user.get("id") or "").strip()
+    row_uid = (row.get("owner_user_id") or "").strip()
+    row_email = (row.get("owner_email") or "").strip().lower()
+    already_owner = _owns_profile(row, user)
+
+    if not already_owner:
+        if row_uid or row_email:
+            return _error("Profile is already owned by another account", 409)
+        demo_email = (settings.demo_user_email or "").strip().lower()
+        if demo_email and email == demo_email:
+            return _error("Demo account cannot claim profiles", 403)
+        token = (body.get("access_token") or request.headers.get("X-SRR-Token") or "").strip()
+        if not token or len(token) < 16 or not hmac.compare_digest(
+            row.get("access_token_hash", ""), sha256_hex(token)
+        ):
+            return _error("Invalid credentials", 401)
+
+    patch = {}
+    if user_id and row_uid != user_id:
+        patch["owner_user_id"] = user_id
+    if email and row_email != email:
+        patch["owner_email"] = email
+    if not patch:
+        updated = row
+    else:
+        try:
+            updated = store.update_profile(slug, patch)
+        except RuntimeError as e:
+            logger.error(f"Claim profile failed: {e}")
+            return _error("Could not save profile ownership. Ensure profiles table has owner_user_id/owner_email columns.", 500)
+        updated = updated or {**row, **patch}
     config = UserConfig.from_row(updated or row, decrypt_strict)
-    return {"status": "ok", "profile": sanitized_config(updated or row, config), "user": {"email": user.get("email")}}
+    return {
+        "status": "ok",
+        "profile": sanitized_config(updated or row, config),
+        "user": {"email": user.get("email"), "id": user_id},
+    }
 
 
 @router.put("/api/profiles/{slug}")

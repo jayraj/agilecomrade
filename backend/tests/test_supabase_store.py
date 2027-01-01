@@ -145,3 +145,22 @@ def test_active_profile_preference_fails_soft(monkeypatch) -> None:
     store = _store()
     assert store.get_active_profile("u1") is None
     assert store.set_active_profile("u1", "acme") is False
+
+
+def test_active_profile_preference_falls_back_to_kv_store(monkeypatch) -> None:
+    calls = []
+
+    def handler(method, url, kwargs):
+        calls.append((method, url, kwargs))
+        if url.split("/rest/v1/")[-1].startswith("user_preferences"):
+            return _Resp(status_code=500, text="{}")
+        if method == "GET":
+            return _Resp(text=json.dumps([{"value": {"active_profile_slug": "acme"}}]))
+        return _Resp(text=json.dumps([{"bucket": "user_preferences", "key": "u1"}]))
+
+    _sequence(monkeypatch, handler)
+    store = _store()
+
+    assert store.get_active_profile("u1") == "acme"
+    assert store.set_active_profile("u1", "acme") is True
+    assert any("kv_store" in url for _, url, _ in calls)

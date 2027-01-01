@@ -84,15 +84,17 @@ describe('resolveProfileForUser', () => {
     expect(profileApi.activeSlug()).toBe('solo')
   })
 
-  it('keeps a legacy token-based profile when the account owns none and binds it', async () => {
+  it('does not activate a stored legacy token profile until the user claims it', async () => {
     profileApi.add({ slug: 'legacy', token: 'secret-token' })
     profileApi.setActiveSlug('legacy')
     apiListMyProfiles.mockResolvedValue(listed([]))
 
     const res = await resolveProfileForUser('user-1')
 
-    expect(res).toMatchObject({ slug: 'legacy', needsChoice: false })
-    expect(profileApi.list().find((p) => p.slug === 'legacy')?.accountKey).toBe('user-1')
+    expect(res).toMatchObject({ slug: null, needsChoice: false })
+    expect(res.claimable.map((p) => p.slug)).toEqual(['legacy'])
+    expect(profileApi.activeSlug()).toBeNull()
+    expect(profileApi.list().find((p) => p.slug === 'legacy')?.accountKey).toBeUndefined()
   })
 
   it('falls back to the stored active profile when the lookup fails', async () => {
@@ -138,33 +140,51 @@ describe('resolveProfileForUser', () => {
     expect(profileApi.activeSlug()).toBe('legacy')
   })
 
-  it('restores a preferred legacy token profile even when the account owns another profile', async () => {
+  it('does not auto-adopt an unbound legacy profile over an owned profile', async () => {
     profileApi.add({ slug: 'chosen', token: 'secret-token' })
     profileApi.setPreferredActiveSlug('user-1', 'chosen')
     apiListMyProfiles.mockResolvedValue(listed(['default-profile']))
 
     const res = await resolveProfileForUser('user-1')
 
-    expect(res).toMatchObject({ slug: 'chosen', needsChoice: false })
-    expect(profileApi.activeSlug()).toBe('chosen')
-    expect(profileApi.list().find((p) => p.slug === 'chosen')?.accountKey).toBe('user-1')
+    expect(res).toMatchObject({ slug: 'default-profile', needsChoice: false })
+    expect(res.profiles.map((p) => p.slug)).toEqual(['default-profile'])
+    expect(res.claimable.map((p) => p.slug)).toEqual(['chosen'])
+    expect(profileApi.activeSlug()).toBe('default-profile')
+    expect(profileApi.list().find((p) => p.slug === 'chosen')?.accountKey).toBeUndefined()
   })
 
-  it('adopts a single local token profile when the account owns none and has no preference', async () => {
+  it('does not auto-adopt a single unbound local profile; lists it as claimable', async () => {
     profileApi.add({ slug: 'legacy', token: 'secret-token' })
     apiListMyProfiles.mockResolvedValue(listed([]))
 
     const res = await resolveProfileForUser('user-1')
 
-    expect(res).toMatchObject({ slug: 'legacy', needsChoice: false })
-    expect(profileApi.activeSlug()).toBe('legacy')
-    expect(profileApi.preferredActiveSlug('user-1')).toBe('legacy')
-    expect(profileApi.list().find((p) => p.slug === 'legacy')?.accountKey).toBe('user-1')
+    expect(res).toMatchObject({ slug: null, needsChoice: false })
+    expect(res.profiles).toEqual([])
+    expect(res.claimable.map((p) => p.slug)).toEqual(['legacy'])
+    expect(profileApi.activeSlug()).toBeNull()
+    expect(profileApi.preferredActiveSlug('user-1')).toBeNull()
+    expect(profileApi.list().find((p) => p.slug === 'legacy')?.accountKey).toBeUndefined()
   })
 
-  it('asks the user to choose between several local token profiles instead of picking one', async () => {
+  it('lists several unbound local profiles as claimable without picking one', async () => {
     profileApi.add({ slug: 'alpha', token: 'token-a' })
     profileApi.add({ slug: 'beta', token: 'token-b' })
+    apiListMyProfiles.mockResolvedValue(listed([]))
+
+    const res = await resolveProfileForUser('user-1')
+
+    expect(res.needsChoice).toBe(false)
+    expect(res.slug).toBeNull()
+    expect(res.profiles).toEqual([])
+    expect(res.claimable.map((p) => p.slug)).toEqual(['alpha', 'beta'])
+    expect(profileApi.activeSlug()).toBeNull()
+  })
+
+  it('asks the user to choose between several local profiles bound to this account', async () => {
+    profileApi.add({ slug: 'alpha', token: 'token-a', accountKey: 'user-1' })
+    profileApi.add({ slug: 'beta', token: 'token-b', accountKey: 'user-1' })
     apiListMyProfiles.mockResolvedValue(listed([]))
 
     const res = await resolveProfileForUser('user-1')
@@ -173,6 +193,32 @@ describe('resolveProfileForUser', () => {
     expect(res.slug).toBeNull()
     expect(res.profiles.map((p) => p.slug)).toEqual(['alpha', 'beta'])
     expect(profileApi.activeSlug()).toBeNull()
+  })
+
+  it('shows created token profiles as claimable to other accounts after logout', async () => {
+    profileApi.add({ slug: 'legacy', token: 'secret-token' })
+    apiListMyProfiles.mockResolvedValue(listed([]))
+
+    const res = await resolveProfileForUser('user-2')
+
+    expect(res).toMatchObject({ slug: null, needsChoice: false })
+    expect(res.claimable.map((p) => p.slug)).toEqual(['legacy'])
+    expect(profileApi.list().find((p) => p.slug === 'legacy')?.accountKey).toBeUndefined()
+  })
+
+  it('never adopts local browser profiles for the demo account', async () => {
+    profileApi.add({ slug: 'xxx', token: 'secret-token', accountKey: 'demo-user' })
+    profileApi.add({ slug: 'loose', token: 'other-token' })
+    apiListMyProfiles.mockResolvedValue({
+      ...listed(['demo']),
+      user: { id: 'demo-user', email: 'demouser@demo.com', is_demo: true },
+    })
+
+    const res = await resolveProfileForUser('demo-user')
+
+    expect(res).toMatchObject({ slug: 'demo', needsChoice: false })
+    expect(res.profiles.map((p) => p.slug)).toEqual(['demo'])
+    expect(res.claimable).toEqual([])
   })
 
   it('ignores local token profiles bound to a different account', async () => {
@@ -204,5 +250,18 @@ describe('rememberProfileChoice', () => {
     expect(profileApi.preferredActiveSlug('user-1')).toBe('beta')
     expect(profileApi.preferredActiveSlug('user-2')).toBeNull()
     expect(profileApi.list().find((p) => p.slug === 'beta')?.accountKey).toBe('user-1')
+  })
+})
+
+describe('profileApi account binding', () => {
+  it('never overwrites a credential bound to another account', () => {
+    profileApi.add({ slug: 'xxx', token: 'token', accountKey: 'account-a' })
+
+    expect(profileApi.bind('xxx', 'account-b')).toBe(false)
+    expect(profileApi.add({ slug: 'xxx', token: 'new-token', accountKey: 'account-b' })).toBe(false)
+    expect(profileApi.list().find((p) => p.slug === 'xxx')).toMatchObject({
+      token: 'token',
+      accountKey: 'account-a',
+    })
   })
 })

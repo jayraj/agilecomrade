@@ -8,7 +8,7 @@ import ProfileChooser from './features/auth/ProfileChooser'
 import AppRoutes from './app/routes'
 import AppProviders from './app/providers'
 import { SYNC_INTERVAL_SECONDS } from './app/config'
-import { apiSetActiveProfile, apiSyncNow, FEEDBACK_URL, profileApi, type ProfileConfig } from './api'
+import { apiClaimProfile, apiErrorMessage, apiSetActiveProfile, apiSyncNow, FEEDBACK_URL, profileApi, type ProfileConfig } from './api'
 import { resolveProfileForUser, rememberProfileChoice } from './auth/profileSelection'
 import { subscribeLastSync, useSnapshotPolling } from './hooks/useSnapshot'
 import { formatLastSync } from './utils/format'
@@ -19,6 +19,7 @@ export default function App() {
     !supabaseAuthConfigured() || hasStoredSession() ? profileApi.activeSlug() : null,
   )
   const [ownedProfiles, setOwnedProfiles] = useState<ProfileConfig[]>([])
+  const [claimableProfiles, setClaimableProfiles] = useState<ProfileConfig[]>([])
   const [choosingProfile, setChoosingProfile] = useState(false)
   const [userId, setUserId] = useState<string | null>(null)
   const [lastSync, setLastSync] = useState('Never')
@@ -60,6 +61,7 @@ export default function App() {
         profileApi.setActiveSlug(null)
         setActiveProfile(null)
         setOwnedProfiles([])
+        setClaimableProfiles([])
         setChoosingProfile(false)
         setUserId(null)
         setUserEmail(null)
@@ -76,6 +78,7 @@ export default function App() {
         const resolution = await resolveProfileForUser(userKey)
         if (cancelled) return
         setOwnedProfiles(resolution.profiles)
+        setClaimableProfiles(resolution.claimable)
         setActiveProfile(resolution.slug)
         setChoosingProfile(resolution.needsChoice)
         setIsAuthed(true)
@@ -83,6 +86,7 @@ export default function App() {
         profileApi.setActiveSlug(null)
         setActiveProfile(null)
         setOwnedProfiles([])
+        setClaimableProfiles([])
         setChoosingProfile(false)
         setUserId(null)
         setUserEmail(null)
@@ -138,6 +142,30 @@ export default function App() {
     }
   }
 
+  const handleClaimProfile = async (slug: string) => {
+    const userKey = userId || userEmail || ''
+    const cred = profileApi.list().find((p) => p.slug === slug)
+    if (!userKey || !cred?.token) {
+      setSyncMessage({ kind: 'err', text: 'This local profile can no longer be claimed. Sign in again and retry.' })
+      return
+    }
+    try {
+      await apiClaimProfile(slug, cred.token)
+      profileApi.bind(slug, userKey)
+      profileApi.setPreferredActiveSlug(userKey, slug)
+      profileApi.setActiveSlug(slug)
+      const resolution = await resolveProfileForUser(userKey)
+      setOwnedProfiles(resolution.profiles)
+      setClaimableProfiles(resolution.claimable)
+      setActiveProfile(resolution.slug)
+      setChoosingProfile(resolution.needsChoice)
+      setRefreshKey((k) => k + 1)
+      setSyncMessage({ kind: 'ok', text: `Profile '${slug}' is now linked to this account.` })
+    } catch (error) {
+      setSyncMessage({ kind: 'err', text: apiErrorMessage(error) })
+    }
+  }
+
   const onAuthed = async (email: string) => {
     // Resolve the account's profile before marking the user signed in. Otherwise
     // `/login` redirects to `/` while the profile list is still loading and the
@@ -145,6 +173,7 @@ export default function App() {
     setChoosingProfile(false)
     setActiveProfile(null)
     setOwnedProfiles([])
+    setClaimableProfiles([])
     try {
       const user = await fetchCurrentUser()
       const userKey = user?.id || user?.email || email
@@ -152,6 +181,7 @@ export default function App() {
       setUserId(userKey)
       setUserEmail(user?.email || email)
       setOwnedProfiles(resolution.profiles)
+      setClaimableProfiles(resolution.claimable)
       setActiveProfile(resolution.slug)
       setChoosingProfile(resolution.needsChoice)
       setIsAuthed(true)
@@ -171,6 +201,7 @@ export default function App() {
     setUserEmail(null)
     setUserId(null)
     setOwnedProfiles([])
+    setClaimableProfiles([])
     setChoosingProfile(false)
     setProfileReady(true)
     setIsAuthed(!supabaseAuthConfigured())
@@ -215,15 +246,20 @@ export default function App() {
             {choosingProfile && isAuthed ? (
               <ProfileChooser
                 profiles={ownedProfiles}
+                claimableProfiles={claimableProfiles}
                 email={userEmail}
                 onSelect={handleSelectProfile}
+                onClaim={(slug) => void handleClaimProfile(slug)}
                 onLogout={() => void doLogout()}
               />
             ) : profileReady ? (
               <AppRoutes
+                activeProfile={activeProfile}
                 hasProfile={!!activeProfile}
                 isAuthed={isAuthed}
                 authRequired={authRequired}
+                claimableProfiles={claimableProfiles}
+                onClaimProfile={handleClaimProfile}
                 onSelectDetail={setDetail}
                 onSelectProfile={handleSelectProfile}
                 onAuthed={onAuthed}

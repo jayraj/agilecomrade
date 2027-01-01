@@ -33,6 +33,25 @@ describe('ProfileChooser', () => {
     expect(onSelect).toHaveBeenCalledWith('beta')
   })
 
+
+  it('shows unowned local profiles as explicit claim actions', () => {
+    const onClaim = vi.fn()
+    render(
+      <ProfileChooser
+        profiles={[profile('owned')]}
+        claimableProfiles={[profile('local-legacy')]}
+        email="me@example.com"
+        onSelect={vi.fn()}
+        onClaim={onClaim}
+        onLogout={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByText('Local profiles not linked to this account')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /local-legacy/i }))
+    expect(onClaim).toHaveBeenCalledWith('local-legacy')
+  })
+
   it('lets the user log out from the chooser', () => {
     const onLogout = vi.fn()
     render(

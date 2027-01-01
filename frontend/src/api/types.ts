@@ -339,6 +339,8 @@ export interface ProfileConfig {
   llm_model: string
   story_points_field?: string
   fetched_at?: string | null
+  /** Local browser-only credential (not yet present in the server list). */
+  local_only?: boolean
 }
 
 export interface TestConfigResult {

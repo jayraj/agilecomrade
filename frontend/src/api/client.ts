@@ -38,12 +38,19 @@ export const api = axios.create({
 // Attach the active profile's slug + token and Supabase session (if logged in).
 // The access token is refreshed here when it is (nearly) expired.
 api.interceptors.request.use(async (config) => {
-  const active = profileApi.active()
-  if (active?.slug) {
-    config.headers.set('X-SRR-Profile', active.slug)
-    if (active.token) config.headers.set('X-SRR-Token', active.token)
-  }
   const session = await ensureSession()
+  const userKey = session?.user?.id || session?.user?.email
+  if (!config.headers.get('X-SRR-Profile')) {
+    const active = profileApi.active()
+    if (active?.slug) {
+      config.headers.set('X-SRR-Profile', active.slug)
+      // Never send a credential bound to a different signed-in account. An
+      // owned profile is still authorized by the Supabase bearer token.
+      if (active.token && (!userKey || !active.accountKey || active.accountKey === userKey)) {
+        config.headers.set('X-SRR-Token', active.token)
+      }
+    }
+  }
   if (session?.access_token) {
     config.headers.set('Authorization', `Bearer ${session.access_token}`)
   }
